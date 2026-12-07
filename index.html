@@ -57,6 +57,9 @@
         <i data-lucide="bell" class="w-5 h-5"></i>
         <span id="mobile-reminder-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500"></span>
       </button>
+      <button id="mobile-voice-btn" type="button" class="p-2 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200/80" aria-label="Voice note" title="Quick Voice Activity">
+        <i data-lucide="mic" class="w-4 h-4"></i>
+      </button>
       <button id="mobile-add-btn" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 shadow-sm">
         <i data-lucide="plus" class="w-4 h-4"></i>
         <span>Add</span>
@@ -217,7 +220,10 @@
           <form id="quick-add-form" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-2.5 sm:p-3 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition-all">
             <div class="flex items-center gap-2">
               <div class="w-5 h-5 rounded-full border-2 border-slate-300 shrink-0 ml-1"></div>
-              <input id="quick-title" type="text" placeholder="Add an activity (e.g., Science project, Grocery run)..." class="flex-1 text-sm sm:text-base bg-transparent outline-none text-slate-800 placeholder:text-slate-400" autocomplete="off" />
+              <input id="quick-title" type="text" placeholder="Add an activity (e.g., Science project, Grocery run)..." class="flex-1 min-w-0 text-sm sm:text-base bg-transparent outline-none text-slate-800 placeholder:text-slate-400" autocomplete="off" />
+              <button id="quick-voice-btn" type="button" class="p-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 shrink-0 transition-colors" title="Record voice activity with transcription" aria-label="Record voice activity">
+                <i data-lucide="mic" class="w-4 h-4"></i>
+              </button>
               <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shrink-0 transition-colors">
                 Add
               </button>
@@ -373,9 +379,12 @@
               <div id="subtask-progress-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
             </div>
             <div id="subtasks-list" class="space-y-1.5"></div>
-            <form id="add-subtask-form" class="flex items-center gap-2">
-              <input id="new-subtask-input" type="text" placeholder="Add a to-do step..." class="flex-1 text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-400 rounded-lg px-3 py-1.5 outline-none" autocomplete="off" />
-              <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-colors">Add</button>
+            <form id="add-subtask-form" class="flex items-center gap-1.5">
+              <input id="new-subtask-input" type="text" placeholder="Add a to-do step..." class="flex-1 min-w-0 text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-400 rounded-lg px-3 py-1.5 outline-none" autocomplete="off" />
+              <button id="subtask-voice-btn" type="button" class="p-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 shrink-0 transition-colors" title="Voice to-do step" aria-label="Record voice to-do step">
+                <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+              </button>
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shrink-0 transition-colors">Add</button>
             </form>
           </div>
 
@@ -430,9 +439,14 @@
               <span id="comments-count-label" class="text-[11px] font-semibold text-slate-400">0 comments</span>
             </div>
             <div id="comments-list" class="space-y-2"></div>
-            <form id="add-comment-form" class="flex items-start gap-2">
-              <textarea id="new-comment-input" rows="2" placeholder="Write a comment or update..." class="flex-1 text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-400 rounded-xl px-3 py-2 outline-none resize-none"></textarea>
-              <button type="submit" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors shrink-0">Post</button>
+            <form id="add-comment-form" class="flex items-start gap-1.5">
+              <textarea id="new-comment-input" rows="2" placeholder="Write a comment or update..." class="flex-1 min-w-0 text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-400 rounded-xl px-3 py-2 outline-none resize-none"></textarea>
+              <div class="flex flex-col gap-1.5 shrink-0">
+                <button id="comment-voice-btn" type="button" class="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 flex items-center justify-center transition-colors" title="Voice comment" aria-label="Record voice comment">
+                  <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                </button>
+                <button type="submit" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors">Post</button>
+              </div>
             </form>
           </div>
         </div>
@@ -514,6 +528,36 @@
           <span class="text-xs text-slate-500">Want a blank slate?</span>
           <button id="clear-all-btn" type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline">Clear all activities</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Global Quick Voice Capture & Transcription -->
+  <div id="voice-capture-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden p-5 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="vc-pulse-dot" class="w-3 h-3 rounded-full bg-rose-500 recording-pulse shrink-0"></div>
+          <div class="min-w-0">
+            <h3 id="vc-context-label" class="font-bold text-slate-900 text-sm truncate">Voice Note (EN)</h3>
+            <p class="text-[11px] text-slate-500">Speak clearly in English</p>
+          </div>
+        </div>
+        <span id="vc-timer" class="text-xs font-mono font-bold text-rose-600 bg-rose-50 px-2 py-1 rounded-md">00:00</span>
+      </div>
+
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 min-h-[76px] max-h-[160px] overflow-y-auto custom-scroll">
+        <p id="vc-transcript-text" class="text-xs text-slate-400 italic leading-relaxed">Listening for English speech...</p>
+      </div>
+
+      <div id="vc-status-banner" class="hidden text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-blue-600 animate-ping shrink-0"></span>
+        <span id="vc-status-msg" class="font-medium">Transcribing English audio...</span>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="vc-cancel-btn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button id="vc-stop-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-xs">Stop &amp; Save</button>
       </div>
     </div>
   </div>
@@ -795,6 +839,12 @@
       let whisperPipelinePromise = null;
       let transcribingVoiceIds = new Set();
       let whisperStatusMessage = '';
+      let voiceCaptureContext = null; // { mode: 'new-task' | 'subtask' | 'comment', groupId, taskId, dueDate, priority }
+      let vcMediaRecorder = null;
+      let vcAudioChunks = [];
+      let vcInterval = null;
+      let vcSeconds = 0;
+      let vcCancelled = false;
       let activeReminderAlerts = new Set();
       let reminderIntervalId = null;
 
@@ -1228,8 +1278,11 @@
               <div class="p-2 sm:p-3 space-y-1.5 sm:space-y-2 flex-1 max-h-[280px] overflow-y-auto custom-scroll">
                 ${tasksHtml}
               </div>
-              <form data-dash-add-form="${escapeHtml(g.id)}" class="px-2 sm:px-3 py-2 sm:py-2.5 border-t border-slate-100 bg-slate-50/70 flex items-center gap-1.5 sm:gap-2">
+              <form data-dash-add-form="${escapeHtml(g.id)}" class="px-2 sm:px-3 py-2 sm:py-2.5 border-t border-slate-100 bg-slate-50/70 flex items-center gap-1 sm:gap-1.5">
                 <input type="text" placeholder="+ ${escapeHtml(g.name)}..." class="flex-1 min-w-0 text-[11px] sm:text-xs bg-white border border-slate-200 focus:border-blue-400 rounded-lg px-2 sm:px-2.5 py-1.5 outline-none" autocomplete="off" />
+                <button type="button" data-dash-voice-group="${escapeHtml(g.id)}" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 shrink-0 transition-colors" title="Record voice activity in ${escapeHtml(g.name)}" aria-label="Voice activity in ${escapeHtml(g.name)}">
+                  <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                </button>
                 <button type="submit" class="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] sm:text-xs font-semibold shrink-0 transition-colors">Add</button>
               </form>
             </div>
@@ -1745,18 +1798,20 @@
 
       // Voice Recording & English Transcription Logic
       function updateLiveTranscriptUI() {
-        const el = document.getElementById('live-transcript-text');
-        if (!el) return;
         const combined = (finalTranscriptText + ' ' + interimTranscriptText).trim();
-        if (combined) {
-          el.textContent = combined;
-          el.classList.remove('italic', 'text-slate-400');
-          el.classList.add('text-slate-700');
-        } else {
-          el.textContent = 'Listening for English speech...';
-          el.classList.add('italic', 'text-slate-400');
-          el.classList.remove('text-slate-700');
-        }
+        ['live-transcript-text', 'vc-transcript-text'].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          if (combined) {
+            el.textContent = combined;
+            el.classList.remove('italic', 'text-slate-400');
+            el.classList.add('text-slate-700');
+          } else if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+            el.textContent = 'Listening for English speech...';
+            el.classList.add('italic', 'text-slate-400');
+            el.classList.remove('text-slate-700');
+          }
+        });
       }
 
       function startSpeechRecognition() {
@@ -1766,8 +1821,10 @@
 
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRec) {
-          const el = document.getElementById('live-transcript-text');
-          if (el) el.textContent = 'Recording audio — English AI transcription will run automatically when you tap Stop & Save.';
+          ['live-transcript-text', 'vc-transcript-text'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = 'Recording audio — English AI transcription will run automatically when you tap Stop & Save.';
+          });
           return;
         }
 
@@ -1797,7 +1854,9 @@
 
           speechRecognition.onend = () => {
             // Auto-restart on mobile browsers that pause after silence while still recording
-            if (mediaRecorder && mediaRecorder.state === 'recording') {
+            const activeInline = mediaRecorder && mediaRecorder.state === 'recording';
+            const activeModal = vcMediaRecorder && vcMediaRecorder.state === 'recording';
+            if (activeInline || activeModal) {
               try { speechRecognition.start(); } catch (e) {}
             }
           };
@@ -1974,6 +2033,153 @@
         }
       }
 
+      async function openGlobalVoiceCapture(ctx) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          showToast('Microphone recording is unavailable in this browser view.');
+          return;
+        }
+
+        voiceCaptureContext = ctx;
+        vcCancelled = false;
+
+        const labelEl = document.getElementById('vc-context-label');
+        if (ctx.mode === 'new-task') {
+          const g = getGroupById(ctx.groupId);
+          labelEl.textContent = `Voice Activity in ${g.name}`;
+        } else if (ctx.mode === 'subtask') {
+          labelEl.textContent = 'Voice To-Do Step';
+        } else {
+          labelEl.textContent = 'Voice Comment';
+        }
+
+        document.getElementById('vc-status-banner').classList.add('hidden');
+        document.getElementById('vc-stop-btn').disabled = false;
+        document.getElementById('vc-stop-btn').classList.remove('opacity-50');
+        document.getElementById('vc-timer').textContent = '00:00';
+        document.getElementById('voice-capture-modal').classList.remove('hidden');
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          vcAudioChunks = [];
+          vcMediaRecorder = new MediaRecorder(stream);
+
+          vcMediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) vcAudioChunks.push(e.data);
+          };
+
+          vcMediaRecorder.onstop = async () => {
+            stream.getTracks().forEach(track => track.stop());
+            if (vcCancelled) {
+              document.getElementById('voice-capture-modal').classList.add('hidden');
+              return;
+            }
+
+            let capturedText = (finalTranscriptText + ' ' + interimTranscriptText).trim();
+            const blob = new Blob(vcAudioChunks, { type: vcMediaRecorder.mimeType || 'audio/webm' });
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+              const dataUrl = reader.result;
+              const mins = String(Math.floor(vcSeconds / 60)).padStart(2, '0');
+              const secs = String(vcSeconds % 60).padStart(2, '0');
+              const durationStr = `${mins}:${secs}`;
+
+              // If no live SpeechRecognition transcript (e.g. Firefox), run on-device Whisper AI
+              if (!capturedText) {
+                const banner = document.getElementById('vc-status-banner');
+                const msgEl = document.getElementById('vc-status-msg');
+                banner.classList.remove('hidden');
+                msgEl.textContent = 'Transcribing English audio (AI)...';
+                try {
+                  const transcriber = await getWhisperPipeline();
+                  msgEl.textContent = 'Converting speech to text...';
+                  const audioData = await decodeAudioTo16kMono(dataUrl);
+                  const output = await transcriber(audioData);
+                  capturedText = (output && output.text ? output.text : '').trim();
+                } catch (e) {
+                  capturedText = '';
+                }
+              }
+
+              document.getElementById('voice-capture-modal').classList.add('hidden');
+              applyGlobalVoiceCaptureResult(voiceCaptureContext, dataUrl, durationStr, capturedText);
+            };
+            reader.readAsDataURL(blob);
+          };
+
+          vcMediaRecorder.start();
+          startSpeechRecognition();
+          vcSeconds = 0;
+          clearInterval(vcInterval);
+          vcInterval = setInterval(() => {
+            vcSeconds += 1;
+            const mins = String(Math.floor(vcSeconds / 60)).padStart(2, '0');
+            const secs = String(vcSeconds % 60).padStart(2, '0');
+            document.getElementById('vc-timer').textContent = `${mins}:${secs}`;
+          }, 1000);
+        } catch (err) {
+          document.getElementById('voice-capture-modal').classList.add('hidden');
+          showToast('Microphone access denied or unavailable.');
+        }
+      }
+
+      function applyGlobalVoiceCaptureResult(ctx, dataUrl, durationStr, transcript) {
+        if (!ctx) return;
+        const cleanText = (transcript || '').trim();
+        const voiceObj = {
+          id: uid('vn'),
+          label: ctx.mode === 'comment' ? 'Voice Comment' : ctx.mode === 'subtask' ? 'Voice To-Do Note' : 'Voice Note #1',
+          duration: durationStr,
+          dataUrl,
+          transcript: cleanText,
+          createdAt: new Date().toISOString()
+        };
+
+        if (ctx.mode === 'new-task') {
+          const title = cleanText || `Voice Activity (${formatTime12(`${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`)})`;
+          const newTask = {
+            id: uid('task'),
+            title,
+            notes: '',
+            groupId: ctx.groupId || state.groups[0].id,
+            dueDate: ctx.dueDate || toYMD(new Date()),
+            reminderTime: ctx.reminderTime || '',
+            priority: ctx.priority || 'medium',
+            repeat: 'none',
+            completed: false,
+            reminderDismissedAt: null,
+            createdAt: new Date().toISOString(),
+            subtasks: [],
+            voiceNotes: [voiceObj],
+            comments: []
+          };
+          state.tasks.unshift(newTask);
+          selectedTaskId = newTask.id;
+          saveState();
+          renderAll();
+          showToast(cleanText ? 'Voice activity & transcript added' : 'Voice activity saved');
+        } else if (ctx.mode === 'subtask') {
+          const t = getTaskById(ctx.taskId);
+          if (!t) return;
+          t.subtasks = t.subtasks || [];
+          t.subtasks.push({ id: uid('st'), text: cleanText || `Voice To-Do (${durationStr})`, done: false });
+          t.voiceNotes = t.voiceNotes || [];
+          t.voiceNotes.unshift(voiceObj);
+          saveState();
+          renderAll();
+          showToast('Voice to-do step & audio added');
+        } else if (ctx.mode === 'comment') {
+          const t = getTaskById(ctx.taskId);
+          if (!t) return;
+          t.comments = t.comments || [];
+          t.comments.push({ id: uid('cm'), text: cleanText || `Voice Comment (${durationStr})`, createdAt: new Date().toISOString() });
+          t.voiceNotes = t.voiceNotes || [];
+          t.voiceNotes.unshift(voiceObj);
+          saveState();
+          renderAll();
+          showToast('Voice comment & audio posted');
+        }
+      }
+
       // Reminder Engine
       function updateReminderBadges() {
         const upcomingReminders = state.tasks.filter(t => !t.completed && t.dueDate && t.reminderTime);
@@ -2138,6 +2344,52 @@
         document.getElementById('detail-backdrop').addEventListener('click', closeDetailDrawer);
         document.getElementById('detail-close-btn').addEventListener('click', closeDetailDrawer);
 
+        document.getElementById('mobile-voice-btn').addEventListener('click', () => {
+          const defaultGrp = currentView.startsWith('group:') ? currentView.slice(6) : state.groups[0].id;
+          openGlobalVoiceCapture({ mode: 'new-task', groupId: defaultGrp, dueDate: toYMD(new Date()), priority: 'medium' });
+        });
+
+        document.getElementById('quick-voice-btn').addEventListener('click', () => {
+          openGlobalVoiceCapture({
+            mode: 'new-task',
+            groupId: document.getElementById('quick-group').value,
+            dueDate: document.getElementById('quick-date').value || toYMD(new Date()),
+            reminderTime: document.getElementById('quick-time').value,
+            priority: document.getElementById('quick-priority').value
+          });
+        });
+
+        document.getElementById('subtask-voice-btn').addEventListener('click', () => {
+          if (!selectedTaskId) return;
+          openGlobalVoiceCapture({ mode: 'subtask', taskId: selectedTaskId });
+        });
+
+        document.getElementById('comment-voice-btn').addEventListener('click', () => {
+          if (!selectedTaskId) return;
+          openGlobalVoiceCapture({ mode: 'comment', taskId: selectedTaskId });
+        });
+
+        document.getElementById('vc-cancel-btn').addEventListener('click', () => {
+          vcCancelled = true;
+          clearInterval(vcInterval);
+          stopSpeechRecognition();
+          if (vcMediaRecorder && vcMediaRecorder.state !== 'inactive') {
+            vcMediaRecorder.stop();
+          } else {
+            document.getElementById('voice-capture-modal').classList.add('hidden');
+          }
+        });
+
+        document.getElementById('vc-stop-btn').addEventListener('click', () => {
+          clearInterval(vcInterval);
+          stopSpeechRecognition();
+          document.getElementById('vc-stop-btn').disabled = true;
+          document.getElementById('vc-stop-btn').classList.add('opacity-50');
+          if (vcMediaRecorder && vcMediaRecorder.state !== 'inactive') {
+            vcMediaRecorder.stop();
+          }
+        });
+
         document.getElementById('mobile-add-btn').addEventListener('click', () => {
           if (currentView === 'calendar' || currentView === 'dashboard') currentView = 'today';
           renderAll();
@@ -2252,6 +2504,17 @@
         document.getElementById('tasks-scroll-area').addEventListener('click', handleTaskAreaClick);
         document.getElementById('calendar-body').addEventListener('click', handleTaskAreaClick);
         document.getElementById('dashboard-body').addEventListener('click', (e) => {
+          const dashVoiceBtn = e.target.closest('[data-dash-voice-group]');
+          if (dashVoiceBtn) {
+            e.stopPropagation();
+            openGlobalVoiceCapture({
+              mode: 'new-task',
+              groupId: dashVoiceBtn.dataset.dashVoiceGroup,
+              dueDate: toYMD(new Date()),
+              priority: 'medium'
+            });
+            return;
+          }
           const openGrp = e.target.closest('[data-dash-open-group]');
           if (openGrp) {
             currentView = `group:${openGrp.dataset.dashOpenGroup}`;
