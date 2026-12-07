@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DayFlow — Activity &amp; Calendar Manager</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; padding: 0; background-color: #F8FAFC; color: #0F172A; font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .recording-pulse { animation: pulseRing 1.4s infinite; }
+    .cal-cell { min-height: 98px; }
+    @media (max-width: 640px) {
+      .cal-cell { min-height: 74px; }
+    }
+    audio { height: 34px; width: 100%; border-radius: 8px; }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col bg-slate-50 text-slate-900 antialiased">
+
+  <!-- Mobile Top Bar -->
+  <header class="lg:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 shrink-0 z-20">
+    <div class="flex items-center gap-2.5">
+      <button id="mobile-menu-btn" type="button" class="p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Open menu">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm">
+          <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+        </div>
+        <span class="font-bold text-base tracking-tight text-slate-900">DayFlow</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button id="mobile-reminders-btn" type="button" class="relative p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Reminders">
+        <i data-lucide="bell" class="w-5 h-5"></i>
+        <span id="mobile-reminder-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500"></span>
+      </button>
+      <button id="mobile-add-btn" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 shadow-sm">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Add</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main 3-Pane App Shell -->
+  <div class="flex-1 flex overflow-hidden relative">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="hidden fixed inset-0 bg-slate-900/35 z-30 lg:hidden backdrop-blur-[1px]"></div>
+
+    <!-- LEFT SIDEBAR -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out shrink-0">
+      <!-- Brand Header -->
+      <div class="px-4 py-4 flex items-center justify-between border-b border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="font-bold text-base leading-tight tracking-tight text-slate-900">DayFlow</h1>
+            <p class="text-[11px] text-slate-500 font-medium">Activities &amp; Calendar</p>
+          </div>
+        </div>
+        <button id="close-sidebar-btn" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Close sidebar">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Primary Action -->
+      <div class="p-3">
+        <button id="sidebar-new-task-btn" type="button" class="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-semibold shadow-sm transition-colors">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>New Activity</span>
+        </button>
+      </div>
+
+      <!-- Navigation Lists -->
+      <nav class="flex-1 overflow-y-auto custom-scroll px-3 pb-4 space-y-5">
+        <!-- Smart Views -->
+        <div class="space-y-1">
+          <p class="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Views</p>
+          <button type="button" data-nav="dashboard" class="nav-btn w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="layout-grid" class="w-4 h-4 text-blue-600"></i>
+              <span>Dashboard</span>
+            </span>
+            <span id="count-dashboard" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
+          </button>
+          <button type="button" data-nav="today" class="nav-btn w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="sun" class="w-4 h-4 text-amber-500"></i>
+              <span>Today</span>
+            </span>
+            <span id="count-today" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
+          </button>
+          <button type="button" data-nav="upcoming" class="nav-btn w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="calendar-clock" class="w-4 h-4 text-indigo-500"></i>
+              <span>Next 7 Days</span>
+            </span>
+            <span id="count-upcoming" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
+          </button>
+          <button type="button" data-nav="calendar" class="nav-btn w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="calendar-days" class="w-4 h-4 text-blue-600"></i>
+              <span>Calendar</span>
+            </span>
+            <span class="text-[11px] font-medium text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">Grid</span>
+          </button>
+          <button type="button" data-nav="all" class="nav-btn w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="inbox" class="w-4 h-4 text-slate-500"></i>
+              <span>All Activities</span>
+            </span>
+            <span id="count-all" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
+          </button>
+          <button type="button" data-nav="completed" class="nav-btn w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="check-square" class="w-4 h-4 text-emerald-500"></i>
+              <span>Completed</span>
+            </span>
+            <span id="count-completed" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">0</span>
+          </button>
+        </div>
+
+        <!-- Groups / Categories -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between px-2.5 mb-1.5">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Groups</p>
+            <button id="open-group-modal-btn" type="button" class="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Add Group">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div id="sidebar-groups-list" class="space-y-1"></div>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer Utilities -->
+      <div class="p-3 border-t border-slate-100 space-y-1.5 bg-slate-50/70">
+        <button id="open-reminders-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-xs border border-transparent hover:border-slate-200 transition-all">
+          <span class="flex items-center gap-2">
+            <i data-lucide="bell-ring" class="w-4 h-4 text-amber-500"></i>
+            <span>Reminders</span>
+          </span>
+          <span id="sidebar-reminder-badge" class="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">0</span>
+        </button>
+        <button id="open-backup-btn" type="button" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-xs border border-transparent hover:border-slate-200 transition-all">
+          <span class="flex items-center gap-2">
+            <i data-lucide="hard-drive-download" class="w-4 h-4 text-slate-500"></i>
+            <span>Backup &amp; Restore</span>
+          </span>
+          <span class="text-[10px] text-slate-400">JSON</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- CENTER WORKSPACE -->
+    <main class="flex-1 flex flex-col min-w-0 bg-slate-50 overflow-hidden">
+      <!-- Center Header -->
+      <div class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="view-color-dot" class="hidden w-3 h-3 rounded-full shrink-0"></span>
+          <div class="min-w-0">
+            <h2 id="view-title" class="text-lg sm:text-xl font-bold text-slate-900 truncate">Today</h2>
+            <p id="view-subtitle" class="text-xs text-slate-500 truncate"></p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Search Box -->
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="search-input" type="text" placeholder="Search activities..." class="w-40 sm:w-52 pl-9 pr-3 py-1.5 text-sm bg-slate-100 border border-transparent focus:bg-white focus:border-blue-400 rounded-lg outline-none transition-all" />
+          </div>
+
+          <!-- Priority Filter -->
+          <select id="priority-filter" class="px-2.5 py-1.5 text-sm bg-slate-100 hover:bg-slate-200/70 border border-transparent focus:bg-white focus:border-blue-400 rounded-lg outline-none text-slate-700 font-medium cursor-pointer">
+            <option value="all">All Priorities</option>
+            <option value="high">High Priority</option>
+            <option value="medium">Medium Priority</option>
+            <option value="low">Low Priority</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- DASHBOARD VIEW CONTAINER -->
+      <div id="dashboard-view-container" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div id="dashboard-body" class="flex-1 overflow-y-auto custom-scroll p-4 sm:p-6 space-y-5"></div>
+      </div>
+
+      <!-- LIST VIEW CONTAINER -->
+      <div id="list-view-container" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <!-- Quick Add Bar -->
+        <div class="px-4 sm:px-6 pt-4 pb-2 shrink-0">
+          <form id="quick-add-form" class="bg-white rounded-2xl border border-slate-200 shadow-xs p-2.5 sm:p-3 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition-all">
+            <div class="flex items-center gap-2">
+              <div class="w-5 h-5 rounded-full border-2 border-slate-300 shrink-0 ml-1"></div>
+              <input id="quick-title" type="text" placeholder="Add an activity (e.g., Science project, Grocery run)..." class="flex-1 text-sm sm:text-base bg-transparent outline-none text-slate-800 placeholder:text-slate-400" autocomplete="off" />
+              <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shrink-0 transition-colors">
+                Add
+              </button>
+            </div>
+            <div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-xs">
+              <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-100 text-slate-700">
+                <i data-lucide="folder" class="w-3.5 h-3.5 text-slate-500"></i>
+                <select id="quick-group" class="bg-transparent outline-none font-medium cursor-pointer"></select>
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-100 text-slate-700">
+                <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-500"></i>
+                <input id="quick-date" type="date" class="bg-transparent outline-none font-medium cursor-pointer" />
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-100 text-slate-700" title="Reminder time">
+                <i data-lucide="bell" class="w-3.5 h-3.5 text-slate-500"></i>
+                <input id="quick-time" type="time" class="bg-transparent outline-none font-medium cursor-pointer" />
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-100 text-slate-700">
+                <i data-lucide="flag" class="w-3.5 h-3.5 text-slate-500"></i>
+                <select id="quick-priority" class="bg-transparent outline-none font-medium cursor-pointer">
+                  <option value="none">No Priority</option>
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
+            </div>
+          </form>
+        </div>
+
+        <!-- Scrollable Task List -->
+        <div id="tasks-scroll-area" class="flex-1 overflow-y-auto custom-scroll px-4 sm:px-6 py-3 space-y-5"></div>
+      </div>
+
+      <!-- CALENDAR VIEW CONTAINER -->
+      <div id="calendar-view-container" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden">
+        <!-- Calendar Toolbar -->
+        <div class="px-4 sm:px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <button id="cal-today-btn" type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 shadow-xs">Today</button>
+            <div class="inline-flex items-center rounded-lg bg-white border border-slate-200 overflow-hidden shadow-xs">
+              <button id="cal-prev-btn" type="button" class="p-1.5 hover:bg-slate-100 text-slate-600" aria-label="Previous">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <button id="cal-next-btn" type="button" class="p-1.5 hover:bg-slate-100 text-slate-600 border-l border-slate-200" aria-label="Next">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <h3 id="cal-period-label" class="text-sm sm:text-base font-bold text-slate-800 ml-1"></h3>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="inline-flex p-0.5 rounded-lg bg-slate-200/80 text-xs font-semibold">
+              <button type="button" data-cal-mode="month" class="cal-mode-btn px-2.5 py-1 rounded-md transition-all">Month</button>
+              <button type="button" data-cal-mode="week" class="cal-mode-btn px-2.5 py-1 rounded-md transition-all">Week</button>
+              <button type="button" data-cal-mode="day" class="cal-mode-btn px-2.5 py-1 rounded-md transition-all">Day</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Calendar Body -->
+        <div id="calendar-body" class="flex-1 overflow-y-auto custom-scroll p-4 sm:p-5"></div>
+      </div>
+    </main>
+
+    <!-- RIGHT DETAIL PANE (Activity Inspector) -->
+    <div id="detail-backdrop" class="hidden fixed inset-0 bg-slate-900/30 z-30 xl:hidden backdrop-blur-[1px]"></div>
+    <aside id="detail-pane" class="fixed xl:static inset-y-0 right-0 z-40 w-full sm:w-[420px] xl:w-[400px] bg-white border-l border-slate-200 flex flex-col transform translate-x-full xl:translate-x-0 transition-transform duration-200 ease-out shrink-0">
+      <!-- Empty State -->
+      <div id="detail-empty" class="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
+        <div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3 text-slate-400">
+          <i data-lucide="clipboard-list" class="w-7 h-7"></i>
+        </div>
+        <p class="font-semibold text-slate-600 text-sm">Select an activity</p>
+        <p class="text-xs text-slate-400 mt-1 max-w-[230px]">Click any activity to manage its checklist, reminders, voice notes, and comments.</p>
+      </div>
+
+      <!-- Active Task Inspector -->
+      <div id="detail-content" class="hidden flex-1 flex flex-col min-h-0">
+        <!-- Top Action Bar -->
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-slate-50/60">
+          <div class="flex items-center gap-2">
+            <button id="detail-complete-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors"></button>
+            <select id="detail-group" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 outline-none cursor-pointer"></select>
+          </div>
+          <div class="flex items-center gap-1">
+            <button id="detail-delete-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Delete activity">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+            <button id="detail-close-btn" type="button" class="xl:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 transition-colors" aria-label="Close details">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Inspector Body -->
+        <div class="flex-1 overflow-y-auto custom-scroll p-4 space-y-5">
+          <!-- Title & Notes -->
+          <div class="space-y-2">
+            <input id="detail-title" type="text" class="w-full text-base font-bold text-slate-900 bg-transparent border border-transparent hover:border-slate-200 focus:border-blue-400 focus:bg-slate-50 rounded-lg px-2 py-1.5 -mx-2 outline-none transition-all" placeholder="Activity title" />
+            <textarea id="detail-notes" rows="2" class="w-full text-sm text-slate-600 bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-400 rounded-xl px-3 py-2 outline-none resize-none transition-all" placeholder="Add notes or details about this activity..."></textarea>
+          </div>
+
+          <!-- Schedule, Priority & Reminder -->
+          <div class="bg-slate-50 rounded-xl border border-slate-200/80 p-3 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <i data-lucide="clock" class="w-3.5 h-3.5 text-blue-600"></i>
+                Schedule &amp; Reminder
+              </span>
+              <span id="detail-reminder-status" class="text-[11px] font-semibold"></span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Due Date</label>
+                <input id="detail-date" type="date" class="w-full text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-blue-400" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Reminder Time</label>
+                <input id="detail-time" type="time" class="w-full text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-blue-400" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Priority</label>
+                <select id="detail-priority" class="w-full text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-blue-400">
+                  <option value="none">None</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-500 mb-1">Repeat</label>
+                <select id="detail-repeat" class="w-full text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 outline-none focus:border-blue-400">
+                  <option value="none">Does not repeat</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Activity To-Do List (Subtasks) -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <i data-lucide="list-checks" class="w-3.5 h-3.5 text-emerald-600"></i>
+                Activity To-Do List
+              </h4>
+              <span id="subtask-progress-text" class="text-[11px] font-semibold text-slate-500">0/0</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+              <div id="subtask-progress-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div id="subtasks-list" class="space-y-1.5"></div>
+            <form id="add-subtask-form" class="flex items-center gap-2">
+              <input id="new-subtask-input" type="text" placeholder="Add a to-do step..." class="flex-1 text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-400 rounded-lg px-3 py-1.5 outline-none" autocomplete="off" />
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-colors">Add</button>
+            </form>
+          </div>
+
+          <!-- Voice Notes Section -->
+          <div class="space-y-2.5 pt-2 border-t border-slate-100">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <i data-lucide="mic" class="w-3.5 h-3.5 text-rose-500"></i>
+                Voice Notes
+              </h4>
+              <span id="voice-count-label" class="text-[11px] font-semibold text-slate-400">0 notes</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="record-voice-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors">
+                <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                <span id="record-voice-label">Record Voice Note</span>
+              </button>
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold cursor-pointer transition-colors">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                <span>Attach Audio</span>
+                <input id="upload-voice-input" type="file" accept="audio/*" class="hidden" />
+              </label>
+            </div>
+
+            <div id="recording-status" class="hidden flex items-center justify-between px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 recording-pulse"></span>
+                <span class="font-semibold">Recording...</span>
+                <span id="recording-timer" class="font-mono">00:00</span>
+              </div>
+              <button id="stop-voice-btn" type="button" class="px-2.5 py-1 rounded-md bg-rose-600 text-white font-semibold hover:bg-rose-700">Stop &amp; Save</button>
+            </div>
+
+            <div id="voice-notice" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"></div>
+
+            <div id="voice-notes-list" class="space-y-2"></div>
+          </div>
+
+          <!-- Comments Section -->
+          <div class="space-y-2.5 pt-2 border-t border-slate-100">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <i data-lucide="message-square" class="w-3.5 h-3.5 text-blue-600"></i>
+                Comments
+              </h4>
+              <span id="comments-count-label" class="text-[11px] font-semibold text-slate-400">0 comments</span>
+            </div>
+            <div id="comments-list" class="space-y-2"></div>
+            <form id="add-comment-form" class="flex items-start gap-2">
+              <textarea id="new-comment-input" rows="2" placeholder="Write a comment or update..." class="flex-1 text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-400 rounded-xl px-3 py-2 outline-none resize-none"></textarea>
+              <button type="submit" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors shrink-0">Post</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODAL: Add/Manage Group -->
+  <div id="group-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">Create Activity Group</h3>
+        <button type="button" data-close-modal="group-modal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="group-form" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">Group Name</label>
+          <input id="group-name-input" type="text" required placeholder="e.g., Kids Sports, Finance, Health" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:border-blue-400 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1.5">Color</label>
+          <div id="group-color-picker" class="flex items-center gap-2 flex-wrap"></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="group-modal" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white">Save Group</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Reminders Center -->
+  <div id="reminders-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="bell-ring" class="w-5 h-5 text-amber-500"></i>
+          <h3 class="font-bold text-slate-900 text-base">Reminders</h3>
+        </div>
+        <button type="button" data-close-modal="reminders-modal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto custom-scroll">
+        <div class="flex items-center justify-between p-3 rounded-xl bg-blue-50 border border-blue-100">
+          <div class="pr-3">
+            <p class="text-xs font-bold text-blue-900">Desktop Alert Notifications</p>
+            <p id="notif-permission-text" class="text-[11px] text-blue-700 mt-0.5">Get notified when an activity reminder is due.</p>
+          </div>
+          <button id="enable-notif-btn" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0">Enable</button>
+        </div>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Scheduled Reminders</p>
+          <div id="reminders-modal-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Backup & Restore -->
+  <div id="backup-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">Backup &amp; Restore Data</h3>
+        <button type="button" data-close-modal="backup-modal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4 text-sm text-slate-600">
+        <p class="text-xs leading-relaxed">Your activities, checklists, comments, and voice notes are saved automatically in your browser. Export a JSON backup anytime to move your data across devices.</p>
+        <div class="grid grid-cols-2 gap-3">
+          <button id="export-data-btn" type="button" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Export JSON</span>
+          </button>
+          <label class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>Import JSON</span>
+            <input id="import-data-input" type="file" accept="application/json" class="hidden" />
+          </label>
+        </div>
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+          <span class="text-xs text-slate-500">Want a blank slate?</span>
+          <button id="clear-all-btn" type="button" class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline">Clear all activities</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Confirm Delete -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xs p-5 space-y-4">
+      <div class="space-y-1">
+        <h3 id="confirm-title" class="font-bold text-slate-900 text-base">Confirm action</h3>
+        <p id="confirm-message" class="text-xs text-slate-500 leading-relaxed"></p>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel-btn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+        <button id="confirm-ok-btn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIVE REMINDER ALERT POPUP -->
+  <div id="reminder-toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+  <!-- GENERAL TOAST -->
+  <div id="toast-bar" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-lg flex items-center gap-2">
+    <span id="toast-text"></span>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'dayflow_activity_app_v1';
+
+      const GROUP_COLORS = [
+        '#6366F1', // Indigo (School)
+        '#10B981', // Emerald (House)
+        '#F59E0B', // Amber (Personal)
+        '#3B82F6', // Blue
+        '#EC4899', // Pink
+        '#8B5CF6', // Purple
+        '#14B8A6', // Teal
+        '#F43F5E'  // Rose
+      ];
+
+      // Date helpers
+      function toYMD(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function addDays(date, days) {
+        const d = new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+        return d;
+      }
+
+      function parseYMD(ymd) {
+        if (!ymd) return null;
+        const [y, m, d] = ymd.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function formatDisplayDate(ymd) {
+        if (!ymd) return 'No date';
+        const todayStr = toYMD(new Date());
+        const tomorrowStr = toYMD(addDays(new Date(), 1));
+        const yesterdayStr = toYMD(addDays(new Date(), -1));
+        if (ymd === todayStr) return 'Today';
+        if (ymd === tomorrowStr) return 'Tomorrow';
+        if (ymd === yesterdayStr) return 'Yesterday';
+        const dt = parseYMD(ymd);
+        return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', weekday: 'short' });
+      }
+
+      function formatTime12(hhmm) {
+        if (!hhmm) return '';
+        const [hStr, mStr] = hhmm.split(':');
+        const h = parseInt(hStr, 10);
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        const h12 = h % 12 || 12;
+        return `${h12}:${mStr} ${ampm}`;
+      }
+
+      function uid(prefix) {
+        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function createDefaultState() {
+        const now = new Date();
+        const today = toYMD(now);
+        const tomorrow = toYMD(addDays(now, 1));
+        const inTwoDays = toYMD(addDays(now, 2));
+        const inFourDays = toYMD(addDays(now, 4));
+        const nextHour = `${String((now.getHours() + 1) % 24).padStart(2, '0')}:00`;
+
+        return {
+          groups: [
+            { id: 'grp_school', name: 'School', color: '#6366F1' },
+            { id: 'grp_house', name: 'House', color: '#10B981' },
+            { id: 'grp_personal', name: 'Personal', color: '#F59E0B' }
+          ],
+          tasks: [
+            {
+              id: 'task_1',
+              title: 'Prepare Science Fair Project Board',
+              notes: 'Bring trifold poster board and glue sticks to homeroom.',
+              groupId: 'grp_school',
+              dueDate: today,
+              reminderTime: nextHour,
+              priority: 'high',
+              repeat: 'none',
+              completed: false,
+              reminderDismissedAt: null,
+              createdAt: new Date().toISOString(),
+              subtasks: [
+                { id: 'st_1', text: 'Print hypothesis & experiment charts', done: true },
+                { id: 'st_2', text: 'Attach title banner and headings', done: false },
+                { id: 'st_3', text: 'Practice 2-minute presentation', done: false }
+              ],
+              voiceNotes: [],
+              comments: [
+                { id: 'cm_1', text: 'Teacher confirmed setup starts at 8:30 AM in the main hall.', createdAt: new Date(Date.now() - 3600000 * 3).toISOString() }
+              ]
+            },
+            {
+              id: 'task_2',
+              title: 'Weekly Grocery & Pantry Restock',
+              notes: 'Check fridge before leaving for the supermarket.',
+              groupId: 'grp_house',
+              dueDate: today,
+              reminderTime: '18:30',
+              priority: 'medium',
+              repeat: 'weekly',
+              completed: false,
+              reminderDismissedAt: null,
+              createdAt: new Date().toISOString(),
+              subtasks: [
+                { id: 'st_4', text: 'Milk, curd & eggs', done: true },
+                { id: 'st_5', text: 'Fresh vegetables & fruits', done: false },
+                { id: 'st_6', text: 'Laundry detergent & dish soap', done: false },
+                { id: 'st_7', text: 'Rice and lentils', done: false }
+              ],
+              voiceNotes: [],
+              comments: [
+                { id: 'cm_2', text: 'Remember to carry reusable cloth bags.', createdAt: new Date(Date.now() - 3600000 * 5).toISOString() }
+              ]
+            },
+            {
+              id: 'task_3',
+              title: 'Evening 30-Minute Walk & Stretch',
+              notes: 'Listen to a podcast or unwind outdoors.',
+              groupId: 'grp_personal',
+              dueDate: today,
+              reminderTime: '19:15',
+              priority: 'low',
+              repeat: 'daily',
+              completed: false,
+              reminderDismissedAt: null,
+              createdAt: new Date().toISOString(),
+              subtasks: [
+                { id: 'st_8', text: '5-minute warm-up stretch', done: false },
+                { id: 'st_9', text: '30-minute brisk walk', done: false }
+              ],
+              voiceNotes: [],
+              comments: []
+            },
+            {
+              id: 'task_4',
+              title: 'Submit Math Worksheet #12',
+              notes: 'Double check fractions and word problems on page 2.',
+              groupId: 'grp_school',
+              dueDate: tomorrow,
+              reminderTime: '17:00',
+              priority: 'high',
+              repeat: 'none',
+              completed: false,
+              reminderDismissedAt: null,
+              createdAt: new Date().toISOString(),
+              subtasks: [
+                { id: 'st_10', text: 'Complete problems 1–10', done: true },
+                { id: 'st_11', text: 'Review word problems 11–15', done: false }
+              ],
+              voiceNotes: [],
+              comments: []
+            },
+            {
+              id: 'task_5',
+              title: 'Schedule AC Filter Cleaning',
+              notes: 'Call technician for living room and bedroom units.',
+              groupId: 'grp_house',
+              dueDate: inTwoDays,
+              reminderTime: '10:30',
+              priority: 'medium',
+              repeat: 'none',
+              completed: false,
+              reminderDismissedAt: null,
+              createdAt: new Date().toISOString(),
+              subtasks: [],
+              voiceNotes: [],
+              comments: [
+                { id: 'cm_3', text: 'Last serviced 4 months ago.', createdAt: new Date(Date.now() - 86400000).toISOString() }
+              ]
+            },
+            {
+              id: 'task_6',
+              title: 'Plan Weekend Family Dinner',
+              notes: 'Decide menu and check with everyone by Thursday.',
+              groupId: 'grp_personal',
+              dueDate: inFourDays,
+              reminderTime: '11:00',
+              priority: 'low',
+              repeat: 'none',
+              completed: false,
+              reminderDismissedAt: null,
+              createdAt: new Date().toISOString(),
+              subtasks: [
+                { id: 'st_12', text: 'Pick main dish & dessert', done: false },
+                { id: 'st_13', text: 'Confirm timing with family', done: false }
+              ],
+              voiceNotes: [],
+              comments: []
+            }
+          ]
+        };
+      }
+
+      // App State
+      let state = loadState();
+      let currentView = 'dashboard'; // 'today' | 'upcoming' | 'calendar' | 'all' | 'completed' | 'group:<id>'
+      let selectedTaskId = state.tasks.length ? state.tasks[0].id : null;
+      let searchQuery = '';
+      let priorityFilter = 'all';
+      let calendarMode = 'month'; // 'month' | 'week' | 'day'
+      let calendarCursor = new Date();
+      let selectedGroupColor = GROUP_COLORS[3];
+      let confirmCallback = null;
+
+      // Audio Recording State
+      let mediaRecorder = null;
+      let audioChunks = [];
+      let recordingInterval = null;
+      let recordingSeconds = 0;
+      let activeReminderAlerts = new Set();
+      let reminderIntervalId = null;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.groups) && Array.isArray(parsed.tasks)) {
+              return parsed;
+            }
+          }
+        } catch (e) {
+          // Fallback to default state if storage is unavailable
+        }
+        return createDefaultState();
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          showToast('Storage full — consider exporting a backup or removing large audio files.');
+        }
+      }
+
+      function showToast(msg) {
+        const bar = document.getElementById('toast-bar');
+        const txt = document.getElementById('toast-text');
+        txt.textContent = msg;
+        bar.classList.remove('hidden');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => {
+          bar.classList.add('hidden');
+        }, 3000);
+      }
+
+      function getGroupById(id) {
+        return state.groups.find(g => g.id === id) || state.groups[0] || { id: 'default', name: 'General', color: '#64748B' };
+      }
+
+      function getTaskById(id) {
+        return state.tasks.find(t => t.id === id) || null;
+      }
+
+      function getTaskReminderDate(task) {
+        if (!task.dueDate || !task.reminderTime) return null;
+        const [y, m, d] = task.dueDate.split('-').map(Number);
+        const [hh, mm] = task.reminderTime.split(':').map(Number);
+        return new Date(y, m - 1, d, hh, mm, 0, 0);
+      }
+
+      function isOverdue(task) {
+        if (task.completed || !task.dueDate) return false;
+        const todayStr = toYMD(new Date());
+        if (task.dueDate < todayStr) return true;
+        if (task.dueDate === todayStr && task.reminderTime) {
+          const rem = getTaskReminderDate(task);
+          return rem && rem.getTime() < Date.now();
+        }
+        return false;
+      }
+
+      // Play gentle reminder chime via Web Audio API
+      function playChime() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+          [587.33, 880].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+            gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.14 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.35);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.14);
+            osc.stop(now + idx * 0.14 + 0.36);
+          });
+        } catch (e) {}
+      }
+
+      // Navigation & Filtering
+      function getFilteredTasks() {
+        const todayStr = toYMD(new Date());
+        const next7Str = toYMD(addDays(new Date(), 7));
+
+        return state.tasks.filter(t => {
+          // View filter
+          if (currentView === 'today') {
+            if (t.completed) return false;
+            if (!t.dueDate || t.dueDate > todayStr) return false;
+          } else if (currentView === 'upcoming') {
+            if (t.completed) return false;
+            if (!t.dueDate || t.dueDate > next7Str) return false;
+          } else if (currentView === 'all') {
+            if (t.completed) return false;
+          } else if (currentView === 'completed') {
+            if (!t.completed) return false;
+          } else if (currentView.startsWith('group:')) {
+            const gid = currentView.slice(6);
+            if (t.groupId !== gid || t.completed) return false;
+          }
+
+          // Priority filter
+          if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+
+          // Search query
+          if (searchQuery.trim()) {
+            const q = searchQuery.toLowerCase();
+            const inTitle = t.title.toLowerCase().includes(q);
+            const inNotes = (t.notes || '').toLowerCase().includes(q);
+            const inSub = (t.subtasks || []).some(s => s.text.toLowerCase().includes(q));
+            const inCom = (t.comments || []).some(c => c.text.toLowerCase().includes(q));
+            if (!inTitle && !inNotes && !inSub && !inCom) return false;
+          }
+
+          return true;
+        }).sort((a, b) => {
+          const da = a.dueDate || '9999-12-31';
+          const db = b.dueDate || '9999-12-31';
+          if (da !== db) return da.localeCompare(db);
+          const ta = a.reminderTime || '23:59';
+          const tb = b.reminderTime || '23:59';
+          return ta.localeCompare(tb);
+        });
+      }
+
+      // Render Functions
+      function renderAll() {
+        renderSidebar();
+        renderHeader();
+        populateQuickAddDefaults();
+
+        const dashContainer = document.getElementById('dashboard-view-container');
+        const listContainer = document.getElementById('list-view-container');
+        const calContainer = document.getElementById('calendar-view-container');
+
+        dashContainer.classList.add('hidden');
+        listContainer.classList.add('hidden');
+        calContainer.classList.add('hidden');
+
+        if (currentView === 'dashboard') {
+          dashContainer.classList.remove('hidden');
+          renderDashboard();
+        } else if (currentView === 'calendar') {
+          calContainer.classList.remove('hidden');
+          renderCalendar();
+        } else {
+          listContainer.classList.remove('hidden');
+          renderTaskList();
+        }
+
+        renderDetailPane();
+        updateReminderBadges();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderSidebar() {
+        const todayStr = toYMD(new Date());
+        const next7Str = toYMD(addDays(new Date(), 7));
+
+        const activeTasks = state.tasks.filter(t => !t.completed);
+        const todayCount = activeTasks.filter(t => t.dueDate && t.dueDate <= todayStr).length;
+        const upcomingCount = activeTasks.filter(t => t.dueDate && t.dueDate <= next7Str).length;
+        const completedCount = state.tasks.filter(t => t.completed).length;
+
+        document.getElementById('count-dashboard').textContent = activeTasks.length;
+        document.getElementById('count-today').textContent = todayCount;
+        document.getElementById('count-upcoming').textContent = upcomingCount;
+        document.getElementById('count-all').textContent = activeTasks.length;
+        document.getElementById('count-completed').textContent = completedCount;
+
+        // Highlight active nav
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const isAct = btn.dataset.nav === currentView;
+          btn.classList.toggle('bg-blue-50', isAct);
+          btn.classList.toggle('text-blue-700', isAct);
+          btn.classList.toggle('text-slate-700', !isAct);
+          btn.classList.toggle('hover:bg-slate-100', !isAct);
+        });
+
+        // Render groups list
+        const grpContainer = document.getElementById('sidebar-groups-list');
+        grpContainer.innerHTML = state.groups.map(g => {
+          const count = activeTasks.filter(t => t.groupId === g.id).length;
+          const isAct = currentView === `group:${g.id}`;
+          return `
+            <div class="group flex items-center gap-1">
+              <button type="button" data-nav="group:${escapeHtml(g.id)}" class="nav-group-btn flex-1 flex items-center justify-between px-2.5 py-2 rounded-lg text-sm font-medium transition-colors ${isAct ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-100'}">
+                <span class="flex items-center gap-2.5 truncate">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${escapeHtml(g.color)}"></span>
+                  <span class="truncate">${escapeHtml(g.name)}</span>
+                </span>
+                <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${isAct ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'}">${count}</span>
+              </button>
+              ${state.groups.length > 1 ? `
+                <button type="button" data-delete-group="${escapeHtml(g.id)}" class="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all" title="Delete group">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        // Update quick-add & detail group dropdowns
+        const optionsHtml = state.groups.map(g => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join('');
+        const quickGrp = document.getElementById('quick-group');
+        const prevQuick = quickGrp.value;
+        quickGrp.innerHTML = optionsHtml;
+        if (currentView.startsWith('group:')) {
+          quickGrp.value = currentView.slice(6);
+        } else if (state.groups.some(g => g.id === prevQuick)) {
+          quickGrp.value = prevQuick;
+        }
+      }
+
+      function renderHeader() {
+        const titleEl = document.getElementById('view-title');
+        const subEl = document.getElementById('view-subtitle');
+        const dotEl = document.getElementById('view-color-dot');
+        dotEl.classList.add('hidden');
+
+        const todayPretty = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+        if (currentView === 'dashboard') {
+          titleEl.textContent = 'Dashboard';
+          subEl.textContent = `Open activities grouped by category · ${todayPretty}`;
+        } else if (currentView === 'today') {
+          titleEl.textContent = 'Today';
+          subEl.textContent = todayPretty;
+        } else if (currentView === 'upcoming') {
+          titleEl.textContent = 'Next 7 Days';
+          subEl.textContent = 'Scheduled activities and reminders ahead';
+        } else if (currentView === 'calendar') {
+          titleEl.textContent = 'Activity Calendar';
+          subEl.textContent = 'Plan school, household, and personal activities by date';
+        } else if (currentView === 'all') {
+          titleEl.textContent = 'All Activities';
+          subEl.textContent = 'Every active task across all groups';
+        } else if (currentView === 'completed') {
+          titleEl.textContent = 'Completed';
+          subEl.textContent = 'Finished activities archive';
+        } else if (currentView.startsWith('group:')) {
+          const g = getGroupById(currentView.slice(6));
+          titleEl.textContent = g.name;
+          subEl.textContent = `${g.name} group activities`;
+          dotEl.style.backgroundColor = g.color;
+          dotEl.classList.remove('hidden');
+        }
+      }
+
+      function populateQuickAddDefaults() {
+        const dateEl = document.getElementById('quick-date');
+        if (!dateEl.value) {
+          dateEl.value = toYMD(new Date());
+        }
+      }
+
+      function priorityRingClass(priority) {
+        if (priority === 'high') return 'border-rose-500 hover:bg-rose-50';
+        if (priority === 'medium') return 'border-amber-500 hover:bg-amber-50';
+        if (priority === 'low') return 'border-blue-500 hover:bg-blue-50';
+        return 'border-slate-300 hover:bg-slate-100';
+      }
+
+      function renderTaskCard(task) {
+        const grp = getGroupById(task.groupId);
+        const isSelected = task.id === selectedTaskId;
+        const overdue = isOverdue(task);
+        const subTotal = (task.subtasks || []).length;
+        const subDone = (task.subtasks || []).filter(s => s.done).length;
+        const voiceCount = (task.voiceNotes || []).length;
+        const commentCount = (task.comments || []).length;
+
+        return `
+          <div data-task-card="${escapeHtml(task.id)}" class="group flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${isSelected ? 'bg-blue-50/70 border-blue-300 shadow-xs' : 'bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-xs'}">
+            <button type="button" data-toggle-task="${escapeHtml(task.id)}" class="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${task.completed ? 'bg-emerald-500 border-emerald-500 text-white' : priorityRingClass(task.priority)}" aria-label="Toggle completion">
+              ${task.completed ? '<i data-lucide="check" class="w-3 h-3 stroke-[3]"></i>' : ''}
+            </button>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-sm font-semibold leading-snug ${task.completed ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(task.title)}</p>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0" style="background-color: ${escapeHtml(grp.color)}18; color: ${escapeHtml(grp.color)}">
+                  <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${escapeHtml(grp.color)}"></span>
+                  ${escapeHtml(grp.name)}
+                </span>
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                ${task.dueDate ? `
+                  <span class="inline-flex items-center gap-1 font-medium ${overdue ? 'text-rose-600' : 'text-slate-500'}">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+                    ${escapeHtml(formatDisplayDate(task.dueDate))}
+                    ${task.reminderTime ? `<span class="inline-flex items-center gap-0.5 ml-0.5"><i data-lucide="bell" class="w-3 h-3"></i>${escapeHtml(formatTime12(task.reminderTime))}</span>` : ''}
+                  </span>
+                ` : ''}
+                ${task.repeat && task.repeat !== 'none' ? `
+                  <span class="inline-flex items-center gap-1 text-indigo-600 font-medium">
+                    <i data-lucide="repeat" class="w-3 h-3"></i>${escapeHtml(task.repeat)}
+                  </span>
+                ` : ''}
+                ${subTotal > 0 ? `
+                  <span class="inline-flex items-center gap-1 ${subDone === subTotal ? 'text-emerald-600 font-medium' : ''}">
+                    <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+                    ${subDone}/${subTotal}
+                  </span>
+                ` : ''}
+                ${voiceCount > 0 ? `
+                  <span class="inline-flex items-center gap-1 text-rose-600 font-medium">
+                    <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                    ${voiceCount}
+                  </span>
+                ` : ''}
+                ${commentCount > 0 ? `
+                  <span class="inline-flex items-center gap-1 text-blue-600 font-medium">
+                    <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                    ${commentCount}
+                  </span>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderDashboard() {
+        const body = document.getElementById('dashboard-body');
+        const todayStr = toYMD(new Date());
+
+        const allActive = state.tasks.filter(t => !t.completed);
+        const dueTodayCount = allActive.filter(t => t.dueDate === todayStr).length;
+        const overdueCount = allActive.filter(t => isOverdue(t)).length;
+        const completedCount = state.tasks.filter(t => t.completed).length;
+
+        // Filter open tasks by search & priority
+        const matchingOpen = allActive.filter(t => {
+          if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+          if (searchQuery.trim()) {
+            const q = searchQuery.toLowerCase();
+            const inTitle = t.title.toLowerCase().includes(q);
+            const inNotes = (t.notes || '').toLowerCase().includes(q);
+            const inSub = (t.subtasks || []).some(s => s.text.toLowerCase().includes(q));
+            const inCom = (t.comments || []).some(c => c.text.toLowerCase().includes(q));
+            if (!inTitle && !inNotes && !inSub && !inCom) return false;
+          }
+          return true;
+        });
+
+        const summaryHtml = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-xs">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Open Tasks</p>
+              <p class="text-xl font-bold text-slate-900 mt-0.5">${allActive.length}</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-xs">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Due Today</p>
+              <p class="text-xl font-bold text-blue-600 mt-0.5">${dueTodayCount}</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-xs">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Overdue</p>
+              <p class="text-xl font-bold ${overdueCount > 0 ? 'text-rose-600' : 'text-slate-700'} mt-0.5">${overdueCount}</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 px-4 py-3 shadow-xs">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Completed</p>
+              <p class="text-xl font-bold text-emerald-600 mt-0.5">${completedCount}</p>
+            </div>
+          </div>
+        `;
+
+        const tilesHtml = state.groups.map(g => {
+          const groupTasks = matchingOpen
+            .filter(t => t.groupId === g.id)
+            .sort((a, b) => {
+              const da = a.dueDate || '9999-12-31';
+              const db = b.dueDate || '9999-12-31';
+              if (da !== db) return da.localeCompare(db);
+              return (a.reminderTime || '23:59').localeCompare(b.reminderTime || '23:59');
+            });
+
+          const tasksHtml = groupTasks.length ? groupTasks.map(task => {
+            const isSelected = task.id === selectedTaskId;
+            const overdue = isOverdue(task);
+            const subTotal = (task.subtasks || []).length;
+            const subDone = (task.subtasks || []).filter(s => s.done).length;
+            const voiceCount = (task.voiceNotes || []).length;
+            const commentCount = (task.comments || []).length;
+
+            return `
+              <div data-task-card="${escapeHtml(task.id)}" class="group/item flex items-start gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer ${isSelected ? 'bg-blue-50/70 border-blue-300' : 'bg-slate-50/70 border-slate-200/70 hover:bg-white hover:border-slate-300'}">
+                <button type="button" data-toggle-task="${escapeHtml(task.id)}" class="mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${priorityRingClass(task.priority)}" aria-label="Complete task"></button>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-semibold text-slate-800 leading-snug truncate">${escapeHtml(task.title)}</p>
+                  <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
+                    ${task.dueDate ? `
+                      <span class="inline-flex items-center gap-1 font-medium ${overdue ? 'text-rose-600' : 'text-slate-500'}">
+                        <i data-lucide="calendar" class="w-3 h-3"></i>
+                        ${escapeHtml(formatDisplayDate(task.dueDate))}${task.reminderTime ? ` · ${escapeHtml(formatTime12(task.reminderTime))}` : ''}
+                      </span>
+                    ` : ''}
+                    ${subTotal > 0 ? `<span class="inline-flex items-center gap-0.5"><i data-lucide="list-checks" class="w-3 h-3"></i>${subDone}/${subTotal}</span>` : ''}
+                    ${voiceCount > 0 ? `<span class="inline-flex items-center gap-0.5 text-rose-600"><i data-lucide="mic" class="w-3 h-3"></i>${voiceCount}</span>` : ''}
+                    ${commentCount > 0 ? `<span class="inline-flex items-center gap-0.5 text-blue-600"><i data-lucide="message-square" class="w-3 h-3"></i>${commentCount}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('') : `
+            <div class="py-6 text-center text-xs text-slate-400">
+              No open tasks in ${escapeHtml(g.name)}
+            </div>
+          `;
+
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col overflow-hidden">
+              <div class="h-1.5 w-full" style="background-color: ${escapeHtml(g.color)}"></div>
+              <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+                <button type="button" data-dash-open-group="${escapeHtml(g.id)}" class="flex items-center gap-2 min-w-0 text-left hover:opacity-80 transition-opacity">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${escapeHtml(g.color)}"></span>
+                  <h3 class="font-bold text-sm text-slate-900 truncate">${escapeHtml(g.name)}</h3>
+                </button>
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full shrink-0" style="background-color: ${escapeHtml(g.color)}18; color: ${escapeHtml(g.color)}">
+                  ${groupTasks.length} open
+                </span>
+              </div>
+              <div class="p-3 space-y-2 flex-1 max-h-[320px] overflow-y-auto custom-scroll">
+                ${tasksHtml}
+              </div>
+              <form data-dash-add-form="${escapeHtml(g.id)}" class="px-3 py-2.5 border-t border-slate-100 bg-slate-50/70 flex items-center gap-2">
+                <input type="text" placeholder="+ Add to ${escapeHtml(g.name)}..." class="flex-1 text-xs bg-white border border-slate-200 focus:border-blue-400 rounded-lg px-2.5 py-1.5 outline-none" autocomplete="off" />
+                <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shrink-0 transition-colors">Add</button>
+              </form>
+            </div>
+          `;
+        }).join('');
+
+        const addGroupTileHtml = `
+          <button type="button" data-dash-new-group class="min-h-[180px] rounded-2xl border-2 border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/30 flex flex-col items-center justify-center gap-2 p-6 text-slate-400 hover:text-blue-600 transition-all">
+            <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center">
+              <i data-lucide="folder-plus" class="w-5 h-5"></i>
+            </div>
+            <span class="text-sm font-semibold">Add New Group</span>
+          </button>
+        `;
+
+        body.innerHTML = `
+          ${summaryHtml}
+          <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4 items-start">
+            ${tilesHtml}
+            ${addGroupTileHtml}
+          </div>
+        `;
+      }
+
+      function renderTaskList() {
+        const area = document.getElementById('tasks-scroll-area');
+        const tasks = getFilteredTasks();
+
+        if (!tasks.length) {
+          area.innerHTML = `
+            <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+              <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="sparkles" class="w-6 h-6"></i>
+              </div>
+              <p class="font-semibold text-slate-700 text-sm">All clear here!</p>
+              <p class="text-xs text-slate-400 mt-1">Use the quick-add bar above to create a new activity.</p>
+            </div>
+          `;
+          return;
+        }
+
+        const todayStr = toYMD(new Date());
+        if (currentView === 'completed') {
+          area.innerHTML = `<div class="space-y-2">${tasks.map(renderTaskCard).join('')}</div>`;
+          return;
+        }
+
+        // Group into Overdue, Today, Upcoming, No Date
+        const buckets = {
+          overdue: [],
+          today: [],
+          upcoming: [],
+          unscheduled: []
+        };
+
+        tasks.forEach(t => {
+          if (!t.dueDate) buckets.unscheduled.push(t);
+          else if (t.dueDate < todayStr) buckets.overdue.push(t);
+          else if (t.dueDate === todayStr) buckets.today.push(t);
+          else buckets.upcoming.push(t);
+        });
+
+        const sections = [
+          { key: 'overdue', label: 'Overdue', color: 'text-rose-600' },
+          { key: 'today', label: 'Today', color: 'text-slate-700' },
+          { key: 'upcoming', label: 'Upcoming', color: 'text-slate-700' },
+          { key: 'unscheduled', label: 'Unscheduled', color: 'text-slate-500' }
+        ];
+
+        area.innerHTML = sections
+          .filter(s => buckets[s.key].length > 0)
+          .map(s => `
+            <section class="space-y-2">
+              <div class="flex items-center justify-between px-1">
+                <h3 class="text-xs font-bold uppercase tracking-wider ${s.color}">${s.label}</h3>
+                <span class="text-xs font-semibold text-slate-400">${buckets[s.key].length}</span>
+              </div>
+              <div class="space-y-2">
+                ${buckets[s.key].map(renderTaskCard).join('')}
+              </div>
+            </section>
+          `).join('');
+      }
+
+      // Calendar Rendering
+      function renderCalendar() {
+        const body = document.getElementById('calendar-body');
+        const label = document.getElementById('cal-period-label');
+
+        document.querySelectorAll('.cal-mode-btn').forEach(btn => {
+          const active = btn.dataset.calMode === calendarMode;
+          btn.classList.toggle('bg-white', active);
+          btn.classList.toggle('text-slate-900', active);
+          btn.classList.toggle('shadow-xs', active);
+          btn.classList.toggle('text-slate-600', !active);
+        });
+
+        const visibleTasks = state.tasks.filter(t => {
+          if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+          if (searchQuery.trim() && !t.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+          return Boolean(t.dueDate);
+        });
+
+        const byDate = {};
+        visibleTasks.forEach(t => {
+          if (!byDate[t.dueDate]) byDate[t.dueDate] = [];
+          byDate[t.dueDate].push(t);
+        });
+
+        const todayStr = toYMD(new Date());
+
+        if (calendarMode === 'month') {
+          const year = calendarCursor.getFullYear();
+          const month = calendarCursor.getMonth();
+          label.textContent = calendarCursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+          const firstDay = new Date(year, month, 1);
+          const startOffset = firstDay.getDay();
+          const startDate = new Date(year, month, 1 - startOffset);
+
+          const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          let cellsHtml = '';
+          for (let i = 0; i < 42; i++) {
+            const d = addDays(startDate, i);
+            const ymd = toYMD(d);
+            const inMonth = d.getMonth() === month;
+            const isToday = ymd === todayStr;
+            const dayTasks = (byDate[ymd] || []).sort((a, b) => (a.reminderTime || '23:59').localeCompare(b.reminderTime || '23:59'));
+
+            cellsHtml += `
+              <div class="cal-cell border-b border-r border-slate-200 p-1.5 flex flex-col ${inMonth ? 'bg-white' : 'bg-slate-50/70'} group">
+                <div class="flex items-center justify-between mb-1">
+                  <button type="button" data-cal-jump-day="${ymd}" class="w-6 h-6 rounded-full text-xs font-semibold flex items-center justify-center transition-colors ${isToday ? 'bg-blue-600 text-white' : inMonth ? 'text-slate-700 hover:bg-slate-100' : 'text-slate-400 hover:bg-slate-200/60'}">
+                    ${d.getDate()}
+                  </button>
+                  <button type="button" data-cal-add-date="${ymd}" class="opacity-0 group-hover:opacity-100 focus:opacity-100 w-5 h-5 rounded-md hover:bg-blue-50 text-blue-600 flex items-center justify-center transition-opacity" title="Add activity on ${ymd}">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                <div class="space-y-1 flex-1 overflow-hidden">
+                  ${dayTasks.slice(0, 3).map(t => {
+                    const g = getGroupById(t.groupId);
+                    return `
+                      <button type="button" data-task-card="${escapeHtml(t.id)}" class="w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate flex items-center gap-1 transition-opacity ${t.completed ? 'opacity-50 line-through' : ''}" style="background-color: ${escapeHtml(g.color)}1A; color: ${escapeHtml(g.color)}">
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color: ${escapeHtml(g.color)}"></span>
+                        <span class="truncate">${escapeHtml(t.title)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                  ${dayTasks.length > 3 ? `<button type="button" data-cal-jump-day="${ymd}" class="text-[10px] font-semibold text-slate-500 hover:text-blue-600 px-1">+${dayTasks.length - 3} more</button>` : ''}
+                </div>
+              </div>
+            `;
+          }
+
+          body.innerHTML = `
+            <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+              <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200">
+                ${weekdays.map(w => `<div class="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500">${w}</div>`).join('')}
+              </div>
+              <div class="grid grid-cols-7 border-l border-t border-transparent">
+                ${cellsHtml}
+              </div>
+            </div>
+          `;
+        } else if (calendarMode === 'week') {
+          const startOfWeek = addDays(calendarCursor, -calendarCursor.getDay());
+          const endOfWeek = addDays(startOfWeek, 6);
+          label.textContent = `${startOfWeek.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${endOfWeek.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+
+          let colsHtml = '';
+          for (let i = 0; i < 7; i++) {
+            const d = addDays(startOfWeek, i);
+            const ymd = toYMD(d);
+            const isToday = ymd === todayStr;
+            const dayTasks = (byDate[ymd] || []).sort((a, b) => (a.reminderTime || '23:59').localeCompare(b.reminderTime || '23:59'));
+
+            colsHtml += `
+              <div class="bg-white rounded-xl border ${isToday ? 'border-blue-400 ring-1 ring-blue-100' : 'border-slate-200'} p-3 flex flex-col min-h-[260px]">
+                <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
+                  <div>
+                    <p class="text-[11px] font-semibold uppercase ${isToday ? 'text-blue-600' : 'text-slate-400'}">${d.toLocaleDateString(undefined, { weekday: 'short' })}</p>
+                    <p class="text-base font-bold ${isToday ? 'text-blue-600' : 'text-slate-800'}">${d.getDate()}</p>
+                  </div>
+                  <button type="button" data-cal-add-date="${ymd}" class="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-500 transition-colors" title="Add activity">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                <div class="space-y-2 flex-1">
+                  ${dayTasks.length ? dayTasks.map(t => {
+                    const g = getGroupById(t.groupId);
+                    return `
+                      <button type="button" data-task-card="${escapeHtml(t.id)}" class="w-full text-left p-2 rounded-lg border border-slate-200/80 hover:border-blue-300 bg-slate-50/70 transition-all ${t.completed ? 'opacity-55 line-through' : ''}">
+                        <div class="flex items-center gap-1.5 mb-0.5">
+                          <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${escapeHtml(g.color)}"></span>
+                          <span class="text-[10px] font-bold uppercase tracking-wide" style="color: ${escapeHtml(g.color)}">${escapeHtml(g.name)}</span>
+                        </div>
+                        <p class="text-xs font-semibold text-slate-800 leading-snug">${escapeHtml(t.title)}</p>
+                        ${t.reminderTime ? `<p class="text-[10px] text-slate-500 mt-1 flex items-center gap-1"><i data-lucide="clock" class="w-2.5 h-2.5"></i>${escapeHtml(formatTime12(t.reminderTime))}</p>` : ''}
+                      </button>
+                    `;
+                  }).join('') : `<p class="text-xs text-slate-400 text-center py-6">No activities</p>`}
+                </div>
+              </div>
+            `;
+          }
+
+          body.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">${colsHtml}</div>`;
+        } else {
+          // Day mode
+          const ymd = toYMD(calendarCursor);
+          label.textContent = calendarCursor.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+          const dayTasks = (byDate[ymd] || []).sort((a, b) => (a.reminderTime || '23:59').localeCompare(b.reminderTime || '23:59'));
+
+          body.innerHTML = `
+            <div class="max-w-2xl mx-auto space-y-4">
+              <div class="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                <div>
+                  <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Daily Agenda</p>
+                  <p class="text-base font-bold text-slate-800">${dayTasks.length} ${dayTasks.length === 1 ? 'activity' : 'activities'} scheduled</p>
+                </div>
+                <button type="button" data-cal-add-date="${ymd}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                  <span>Add for this day</span>
+                </button>
+              </div>
+              <div class="space-y-2.5">
+                ${dayTasks.length ? dayTasks.map(renderTaskCard).join('') : `
+                  <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-slate-400">
+                    <p class="text-sm font-semibold text-slate-600">No activities planned for this day</p>
+                    <p class="text-xs mt-1">Click "Add for this day" to schedule an activity.</p>
+                  </div>
+                `}
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      // Detail Pane Rendering
+      function renderDetailPane() {
+        const emptyEl = document.getElementById('detail-empty');
+        const contentEl = document.getElementById('detail-content');
+        const task = getTaskById(selectedTaskId);
+
+        if (!task) {
+          emptyEl.classList.remove('hidden');
+          contentEl.classList.add('hidden');
+          return;
+        }
+
+        emptyEl.classList.add('hidden');
+        contentEl.classList.remove('hidden');
+
+        // Complete button
+        const compBtn = document.getElementById('detail-complete-btn');
+        if (task.completed) {
+          compBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-colors';
+          compBtn.innerHTML = '<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span>Completed</span>';
+        } else {
+          compBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border bg-white border-slate-200 text-slate-700 hover:bg-slate-100 transition-colors';
+          compBtn.innerHTML = '<i data-lucide="circle" class="w-3.5 h-3.5"></i><span>Mark Done</span>';
+        }
+
+        // Group dropdown
+        const grpSelect = document.getElementById('detail-group');
+        grpSelect.innerHTML = state.groups.map(g => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join('');
+        grpSelect.value = task.groupId;
+
+        // Basic fields
+        document.getElementById('detail-title').value = task.title;
+        document.getElementById('detail-notes').value = task.notes || '';
+        document.getElementById('detail-date').value = task.dueDate || '';
+        document.getElementById('detail-time').value = task.reminderTime || '';
+        document.getElementById('detail-priority').value = task.priority || 'none';
+        document.getElementById('detail-repeat').value = task.repeat || 'none';
+
+        // Reminder status badge
+        const statusEl = document.getElementById('detail-reminder-status');
+        const remDt = getTaskReminderDate(task);
+        if (!remDt) {
+          statusEl.textContent = 'No reminder set';
+          statusEl.className = 'text-[11px] font-medium text-slate-400';
+        } else if (task.completed) {
+          statusEl.textContent = 'Completed';
+          statusEl.className = 'text-[11px] font-semibold text-emerald-600';
+        } else {
+          const diffMin = Math.round((remDt.getTime() - Date.now()) / 60000);
+          if (diffMin < 0) {
+            statusEl.textContent = 'Overdue';
+            statusEl.className = 'text-[11px] font-semibold text-rose-600';
+          } else if (diffMin < 60) {
+            statusEl.textContent = `In ${diffMin}m`;
+            statusEl.className = 'text-[11px] font-semibold text-amber-600';
+          } else if (diffMin < 1440) {
+            const hrs = Math.floor(diffMin / 60);
+            const mins = diffMin % 60;
+            statusEl.textContent = `In ${hrs}h ${mins}m`;
+            statusEl.className = 'text-[11px] font-semibold text-blue-600';
+          } else {
+            statusEl.textContent = formatDisplayDate(task.dueDate);
+            statusEl.className = 'text-[11px] font-semibold text-slate-500';
+          }
+        }
+
+        // Subtasks
+        const subtasks = task.subtasks || [];
+        const doneCount = subtasks.filter(s => s.done).length;
+        const pct = subtasks.length ? Math.round((doneCount / subtasks.length) * 100) : 0;
+        document.getElementById('subtask-progress-text').textContent = `${doneCount}/${subtasks.length}`;
+        document.getElementById('subtask-progress-bar').style.width = `${pct}%`;
+
+        const subListEl = document.getElementById('subtasks-list');
+        subListEl.innerHTML = subtasks.length ? subtasks.map(s => `
+          <div class="group flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-slate-50 hover:bg-slate-100/80 border border-slate-200/60 transition-colors">
+            <button type="button" data-toggle-subtask="${escapeHtml(s.id)}" class="w-4 h-4 rounded border flex items-center justify-center shrink-0 ${s.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-300'}">
+              ${s.done ? '<i data-lucide="check" class="w-3 h-3 stroke-[3]"></i>' : ''}
+            </button>
+            <span class="flex-1 text-sm ${s.done ? 'line-through text-slate-400' : 'text-slate-700'}">${escapeHtml(s.text)}</span>
+            <button type="button" data-delete-subtask="${escapeHtml(s.id)}" class="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-slate-400 hover:text-rose-600 transition-opacity" title="Remove step">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `).join('') : `<p class="text-xs text-slate-400 italic">No checklist steps yet.</p>`;
+
+        // Voice Notes
+        const vNotes = task.voiceNotes || [];
+        document.getElementById('voice-count-label').textContent = `${vNotes.length} ${vNotes.length === 1 ? 'note' : 'notes'}`;
+        const voiceListEl = document.getElementById('voice-notes-list');
+        voiceListEl.innerHTML = vNotes.length ? vNotes.map(vn => `
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-slate-700 truncate">${escapeHtml(vn.label || 'Voice Note')}</p>
+                <p class="text-[10px] text-slate-400">${new Date(vn.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${vn.duration ? ` · ${escapeHtml(vn.duration)}` : ''}</p>
+              </div>
+              <button type="button" data-delete-voice="${escapeHtml(vn.id)}" class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Delete voice note">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <audio controls src="${vn.dataUrl}"></audio>
+          </div>
+        `).join('') : `<p class="text-xs text-slate-400 italic">No voice notes attached.</p>`;
+
+        // Comments
+        const comments = task.comments || [];
+        document.getElementById('comments-count-label').textContent = `${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`;
+        const comListEl = document.getElementById('comments-list');
+        comListEl.innerHTML = comments.length ? comments.map(c => `
+          <div class="group p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-medium text-slate-400">${new Date(c.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+              <button type="button" data-delete-comment="${escapeHtml(c.id)}" class="opacity-0 group-hover:opacity-100 focus:opacity-100 text-slate-400 hover:text-rose-600 transition-opacity" title="Delete comment">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+              </button>
+            </div>
+            <p class="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(c.text)}</p>
+          </div>
+        `).join('') : `<p class="text-xs text-slate-400 italic">No comments yet.</p>`;
+      }
+
+      // Open / Close Detail Drawer (Mobile & Tablet)
+      function openDetailDrawer() {
+        const pane = document.getElementById('detail-pane');
+        const backdrop = document.getElementById('detail-backdrop');
+        pane.classList.remove('translate-x-full');
+        backdrop.classList.remove('hidden');
+      }
+
+      function closeDetailDrawer() {
+        const pane = document.getElementById('detail-pane');
+        const backdrop = document.getElementById('detail-backdrop');
+        pane.classList.add('translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+
+      function openSidebar() {
+        document.getElementById('sidebar').classList.remove('-translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.remove('hidden');
+      }
+
+      function closeSidebar() {
+        document.getElementById('sidebar').classList.add('-translate-x-full');
+        document.getElementById('sidebar-backdrop').classList.add('hidden');
+      }
+
+      // Task Mutations
+      function addTask({ title, groupId, dueDate, reminderTime, priority }) {
+        const cleanTitle = (title || '').trim();
+        if (!cleanTitle) return;
+
+        const newTask = {
+          id: uid('task'),
+          title: cleanTitle,
+          notes: '',
+          groupId: groupId || state.groups[0].id,
+          dueDate: dueDate || toYMD(new Date()),
+          reminderTime: reminderTime || '',
+          priority: priority || 'medium',
+          repeat: 'none',
+          completed: false,
+          reminderDismissedAt: null,
+          createdAt: new Date().toISOString(),
+          subtasks: [],
+          voiceNotes: [],
+          comments: []
+        };
+
+        state.tasks.unshift(newTask);
+        selectedTaskId = newTask.id;
+        saveState();
+        renderAll();
+        showToast('Activity added');
+      }
+
+      function toggleTaskComplete(id) {
+        const task = getTaskById(id);
+        if (!task) return;
+        task.completed = !task.completed;
+
+        // If completing a repeating task, schedule next occurrence
+        if (task.completed && task.repeat && task.repeat !== 'none' && task.dueDate) {
+          const baseDate = parseYMD(task.dueDate);
+          let nextDate;
+          if (task.repeat === 'daily') nextDate = addDays(baseDate, 1);
+          else if (task.repeat === 'weekly') nextDate = addDays(baseDate, 7);
+          else if (task.repeat === 'monthly') nextDate = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, baseDate.getDate());
+
+          if (nextDate) {
+            const clone = {
+              ...task,
+              id: uid('task'),
+              dueDate: toYMD(nextDate),
+              completed: false,
+              reminderDismissedAt: null,
+              createdAt: new Date().toISOString(),
+              subtasks: (task.subtasks || []).map(s => ({ ...s, id: uid('st'), done: false })),
+              comments: [],
+              voiceNotes: []
+            };
+            state.tasks.unshift(clone);
+            showToast(`Completed! Next occurrence set for ${formatDisplayDate(clone.dueDate)}`);
+          }
+        }
+
+        saveState();
+        renderAll();
+      }
+
+      function deleteTask(id) {
+        state.tasks = state.tasks.filter(t => t.id !== id);
+        if (selectedTaskId === id) {
+          selectedTaskId = state.tasks.length ? state.tasks[0].id : null;
+          closeDetailDrawer();
+        }
+        saveState();
+        renderAll();
+        showToast('Activity deleted');
+      }
+
+      // Voice Recording Logic
+      async function startRecording() {
+        const noticeEl = document.getElementById('voice-notice');
+        noticeEl.classList.add('hidden');
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          noticeEl.textContent = 'Direct microphone recording is not supported in this browser view. You can use "Attach Audio" right now, or download and open this file directly in Chrome, Edge, or Safari to record.';
+          noticeEl.classList.remove('hidden');
+          return;
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) audioChunks.push(e.data);
+          };
+
+          mediaRecorder.onstop = () => {
+            stream.getTracks().forEach(track => track.stop());
+            const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const task = getTaskById(selectedTaskId);
+              if (task) {
+                const mins = String(Math.floor(recordingSeconds / 60)).padStart(2, '0');
+                const secs = String(recordingSeconds % 60).padStart(2, '0');
+                task.voiceNotes = task.voiceNotes || [];
+                task.voiceNotes.unshift({
+                  id: uid('vn'),
+                  label: `Voice Note #${task.voiceNotes.length + 1}`,
+                  duration: `${mins}:${secs}`,
+                  dataUrl: reader.result,
+                  createdAt: new Date().toISOString()
+                });
+                saveState();
+                renderAll();
+                showToast('Voice note saved');
+              }
+            };
+            reader.readAsDataURL(blob);
+          };
+
+          mediaRecorder.start();
+          recordingSeconds = 0;
+          document.getElementById('recording-timer').textContent = '00:00';
+          document.getElementById('recording-status').classList.remove('hidden');
+          document.getElementById('record-voice-btn').disabled = true;
+          document.getElementById('record-voice-btn').classList.add('opacity-50');
+
+          clearInterval(recordingInterval);
+          recordingInterval = setInterval(() => {
+            recordingSeconds += 1;
+            const mins = String(Math.floor(recordingSeconds / 60)).padStart(2, '0');
+            const secs = String(recordingSeconds % 60).padStart(2, '0');
+            document.getElementById('recording-timer').textContent = `${mins}:${secs}`;
+          }, 1000);
+        } catch (err) {
+          noticeEl.textContent = 'Microphone access was blocked or unavailable in this preview. Use "Attach Audio" to add a recording, or open this HTML file directly in your browser to record with your mic.';
+          noticeEl.classList.remove('hidden');
+        }
+      }
+
+      function stopRecording() {
+        clearInterval(recordingInterval);
+        document.getElementById('recording-status').classList.add('hidden');
+        document.getElementById('record-voice-btn').disabled = false;
+        document.getElementById('record-voice-btn').classList.remove('opacity-50');
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        }
+      }
+
+      // Reminder Engine
+      function updateReminderBadges() {
+        const upcomingReminders = state.tasks.filter(t => !t.completed && t.dueDate && t.reminderTime);
+        document.getElementById('sidebar-reminder-badge').textContent = upcomingReminders.length;
+
+        const hasDue = upcomingReminders.some(t => {
+          const d = getTaskReminderDate(t);
+          return d && d.getTime() <= Date.now();
+        });
+        document.getElementById('mobile-reminder-dot').classList.toggle('hidden', !hasDue);
+      }
+
+      function renderRemindersModal() {
+        const listEl = document.getElementById('reminders-modal-list');
+        const permText = document.getElementById('notif-permission-text');
+        const enableBtn = document.getElementById('enable-notif-btn');
+
+        try {
+          if (typeof Notification !== 'undefined') {
+            if (Notification.permission === 'granted') {
+              permText.textContent = 'Desktop alerts are enabled for due reminders.';
+              enableBtn.textContent = 'Enabled';
+              enableBtn.disabled = true;
+              enableBtn.classList.add('opacity-60');
+            } else if (Notification.permission === 'denied') {
+              permText.textContent = 'Notifications are blocked in browser settings. In-app alerts will still ring.';
+              enableBtn.textContent = 'Blocked';
+              enableBtn.disabled = true;
+              enableBtn.classList.add('opacity-60');
+            }
+          }
+        } catch (e) {}
+
+        const scheduled = state.tasks
+          .filter(t => !t.completed && t.dueDate && t.reminderTime)
+          .sort((a, b) => getTaskReminderDate(a) - getTaskReminderDate(b));
+
+        if (!scheduled.length) {
+          listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">No active reminders scheduled.</p>`;
+          return;
+        }
+
+        listEl.innerHTML = scheduled.map(t => {
+          const g = getGroupById(t.groupId);
+          const due = isOverdue(t);
+          return `
+            <div data-jump-reminder="${escapeHtml(t.id)}" class="p-3 rounded-xl border ${due ? 'border-rose-200 bg-rose-50/50' : 'border-slate-200 bg-slate-50/60'} hover:border-blue-300 cursor-pointer flex items-center justify-between gap-2 transition-colors">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(t.title)}</p>
+                <div class="flex items-center gap-2 mt-0.5 text-xs ${due ? 'text-rose-600 font-semibold' : 'text-slate-500'}">
+                  <span>${escapeHtml(formatDisplayDate(t.dueDate))} at ${escapeHtml(formatTime12(t.reminderTime))}</span>
+                  <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${escapeHtml(g.color)}"></span>
+                  <span>${escapeHtml(g.name)}</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
+            </div>
+          `;
+        }).join('');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function checkDueReminders() {
+        const now = Date.now();
+        state.tasks.forEach(task => {
+          if (task.completed || !task.dueDate || !task.reminderTime) return;
+          const remDt = getTaskReminderDate(task);
+          if (!remDt) return;
+          const key = `${task.id}_${task.dueDate}_${task.reminderTime}`;
+          const diff = now - remDt.getTime();
+          // Trigger if due within the last 10 minutes and not dismissed
+          if (diff >= 0 && diff <= 600000 && task.reminderDismissedAt !== key && !activeReminderAlerts.has(key)) {
+            activeReminderAlerts.add(key);
+            showReminderPopup(task, key);
+            playChime();
+            try {
+              if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                new Notification(`DayFlow Reminder: ${task.title}`, {
+                  body: `${getGroupById(task.groupId).name} · Due at ${formatTime12(task.reminderTime)}`
+                });
+              }
+            } catch (e) {}
+          }
+        });
+        updateReminderBadges();
+      }
+
+      function showReminderPopup(task, key) {
+        const container = document.getElementById('reminder-toast-container');
+        const g = getGroupById(task.groupId);
+        const card = document.createElement('div');
+        card.className = 'pointer-events-auto bg-white rounded-2xl shadow-2xl border border-amber-300 p-4 space-y-3';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                <i data-lucide="bell-ring" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-amber-600">Reminder Due</p>
+                <p class="text-sm font-bold text-slate-900">${escapeHtml(task.title)}</p>
+              </div>
+            </div>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background-color: ${escapeHtml(g.color)}18; color: ${escapeHtml(g.color)}">${escapeHtml(g.name)}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" data-rem-done class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Done</button>
+            <button type="button" data-rem-snooze="15" class="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">+15m</button>
+            <button type="button" data-rem-dismiss class="px-3 py-1.5 rounded-lg text-slate-500 hover:bg-slate-100 text-xs font-semibold">Dismiss</button>
+          </div>
+        `;
+
+        card.querySelector('[data-rem-done]').addEventListener('click', () => {
+          toggleTaskComplete(task.id);
+          card.remove();
+        });
+
+        card.querySelector('[data-rem-snooze]').addEventListener('click', () => {
+          const snoozed = new Date(Date.now() + 15 * 60000);
+          task.dueDate = toYMD(snoozed);
+          task.reminderTime = `${String(snoozed.getHours()).padStart(2, '0')}:${String(snoozed.getMinutes()).padStart(2, '0')}`;
+          task.reminderDismissedAt = null;
+          activeReminderAlerts.delete(key);
+          saveState();
+          renderAll();
+          card.remove();
+          showToast('Snoozed for 15 minutes');
+        });
+
+        card.querySelector('[data-rem-dismiss]').addEventListener('click', () => {
+          task.reminderDismissedAt = key;
+          saveState();
+          card.remove();
+        });
+
+        container.appendChild(card);
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // Confirm Modal Helper
+      function openConfirm(title, message, onConfirm) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        confirmCallback = onConfirm;
+        document.getElementById('confirm-modal').classList.remove('hidden');
+      }
+
+      // Group Color Picker Setup
+      function renderGroupColorPicker() {
+        const picker = document.getElementById('group-color-picker');
+        picker.innerHTML = GROUP_COLORS.map(c => `
+          <button type="button" data-pick-color="${c}" class="w-7 h-7 rounded-full border-2 transition-transform ${selectedGroupColor === c ? 'scale-110 border-slate-900' : 'border-transparent hover:scale-105'}" style="background-color: ${c}"></button>
+        `).join('');
+      }
+
+      // Event Listeners
+      function bindEvents() {
+        // Mobile menu & add
+        document.getElementById('mobile-menu-btn').addEventListener('click', openSidebar);
+        document.getElementById('close-sidebar-btn').addEventListener('click', closeSidebar);
+        document.getElementById('sidebar-backdrop').addEventListener('click', closeSidebar);
+        document.getElementById('detail-backdrop').addEventListener('click', closeDetailDrawer);
+        document.getElementById('detail-close-btn').addEventListener('click', closeDetailDrawer);
+
+        document.getElementById('mobile-add-btn').addEventListener('click', () => {
+          if (currentView === 'calendar' || currentView === 'dashboard') currentView = 'today';
+          renderAll();
+          document.getElementById('quick-title').focus();
+        });
+
+        document.getElementById('sidebar-new-task-btn').addEventListener('click', () => {
+          closeSidebar();
+          if (currentView === 'calendar' || currentView === 'dashboard') {
+            currentView = 'today';
+            renderAll();
+          }
+          document.getElementById('quick-title').focus();
+        });
+
+        // Smart views navigation
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            currentView = btn.dataset.nav;
+            closeSidebar();
+            renderAll();
+          });
+        });
+
+        // Delegated sidebar groups click & delete
+        document.getElementById('sidebar-groups-list').addEventListener('click', (e) => {
+          const delBtn = e.target.closest('[data-delete-group]');
+          if (delBtn) {
+            const gid = delBtn.dataset.deleteGroup;
+            const grp = getGroupById(gid);
+            openConfirm('Delete Group?', `Remove "${grp.name}"? Its activities will move to "${state.groups.find(g => g.id !== gid).name}".`, () => {
+              const fallbackId = state.groups.find(g => g.id !== gid).id;
+              state.tasks.forEach(t => { if (t.groupId === gid) t.groupId = fallbackId; });
+              state.groups = state.groups.filter(g => g.id !== gid);
+              if (currentView === `group:${gid}`) currentView = 'today';
+              saveState();
+              renderAll();
+              showToast('Group deleted');
+            });
+            return;
+          }
+          const navBtn = e.target.closest('[data-nav]');
+          if (navBtn) {
+            currentView = navBtn.dataset.nav;
+            closeSidebar();
+            renderAll();
+          }
+        });
+
+        // Search & Priority filter
+        document.getElementById('search-input').addEventListener('input', (e) => {
+          searchQuery = e.target.value;
+          renderAll();
+        });
+
+        document.getElementById('priority-filter').addEventListener('change', (e) => {
+          priorityFilter = e.target.value;
+          renderAll();
+        });
+
+        // Quick Add Form
+        document.getElementById('quick-add-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const titleEl = document.getElementById('quick-title');
+          addTask({
+            title: titleEl.value,
+            groupId: document.getElementById('quick-group').value,
+            dueDate: document.getElementById('quick-date').value,
+            reminderTime: document.getElementById('quick-time').value,
+            priority: document.getElementById('quick-priority').value
+          });
+          titleEl.value = '';
+          document.getElementById('quick-time').value = '';
+        });
+
+        // Delegated clicks on task list & calendar
+        function handleTaskAreaClick(e) {
+          const toggleBtn = e.target.closest('[data-toggle-task]');
+          if (toggleBtn) {
+            e.stopPropagation();
+            toggleTaskComplete(toggleBtn.dataset.toggleTask);
+            return;
+          }
+          const addDateBtn = e.target.closest('[data-cal-add-date]');
+          if (addDateBtn) {
+            e.stopPropagation();
+            const targetDate = addDateBtn.dataset.calAddDate;
+            document.getElementById('quick-date').value = targetDate;
+            currentView = 'all';
+            renderAll();
+            document.getElementById('quick-title').focus();
+            showToast(`Adding activity for ${formatDisplayDate(targetDate)}`);
+            return;
+          }
+          const jumpDayBtn = e.target.closest('[data-cal-jump-day]');
+          if (jumpDayBtn) {
+            e.stopPropagation();
+            calendarCursor = parseYMD(jumpDayBtn.dataset.calJumpDay);
+            calendarMode = 'day';
+            renderCalendar();
+            if (window.lucide) lucide.createIcons();
+            return;
+          }
+          const card = e.target.closest('[data-task-card]');
+          if (card) {
+            selectedTaskId = card.dataset.taskCard;
+            renderAll();
+            openDetailDrawer();
+          }
+        }
+
+        document.getElementById('tasks-scroll-area').addEventListener('click', handleTaskAreaClick);
+        document.getElementById('calendar-body').addEventListener('click', handleTaskAreaClick);
+        document.getElementById('dashboard-body').addEventListener('click', (e) => {
+          const openGrp = e.target.closest('[data-dash-open-group]');
+          if (openGrp) {
+            currentView = `group:${openGrp.dataset.dashOpenGroup}`;
+            renderAll();
+            return;
+          }
+          const newGrp = e.target.closest('[data-dash-new-group]');
+          if (newGrp) {
+            renderGroupColorPicker();
+            document.getElementById('group-name-input').value = '';
+            document.getElementById('group-modal').classList.remove('hidden');
+            document.getElementById('group-name-input').focus();
+            return;
+          }
+          handleTaskAreaClick(e);
+        });
+        document.getElementById('dashboard-body').addEventListener('submit', (e) => {
+          const form = e.target.closest('[data-dash-add-form]');
+          if (!form) return;
+          e.preventDefault();
+          const input = form.querySelector('input');
+          const title = input.value.trim();
+          if (!title) return;
+          addTask({
+            title,
+            groupId: form.dataset.dashAddForm,
+            dueDate: toYMD(new Date()),
+            reminderTime: '',
+            priority: 'medium'
+          });
+        });
+
+        // Calendar Controls
+        document.getElementById('cal-today-btn').addEventListener('click', () => {
+          calendarCursor = new Date();
+          renderCalendar();
+          if (window.lucide) lucide.createIcons();
+        });
+
+        document.getElementById('cal-prev-btn').addEventListener('click', () => {
+          if (calendarMode === 'month') calendarCursor = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth() - 1, 1);
+          else if (calendarMode === 'week') calendarCursor = addDays(calendarCursor, -7);
+          else calendarCursor = addDays(calendarCursor, -1);
+          renderCalendar();
+          if (window.lucide) lucide.createIcons();
+        });
+
+        document.getElementById('cal-next-btn').addEventListener('click', () => {
+          if (calendarMode === 'month') calendarCursor = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth() + 1, 1);
+          else if (calendarMode === 'week') calendarCursor = addDays(calendarCursor, 7);
+          else calendarCursor = addDays(calendarCursor, 1);
+          renderCalendar();
+          if (window.lucide) lucide.createIcons();
+        });
+
+        document.querySelectorAll('.cal-mode-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            calendarMode = btn.dataset.calMode;
+            renderCalendar();
+            if (window.lucide) lucide.createIcons();
+          });
+        });
+
+        // Detail Pane Controls
+        document.getElementById('detail-complete-btn').addEventListener('click', () => {
+          if (selectedTaskId) toggleTaskComplete(selectedTaskId);
+        });
+
+        document.getElementById('detail-delete-btn').addEventListener('click', () => {
+          const t = getTaskById(selectedTaskId);
+          if (!t) return;
+          openConfirm('Delete Activity?', `Are you sure you want to delete "${t.title}" and all its checklist items, voice notes, and comments?`, () => {
+            deleteTask(t.id);
+          });
+        });
+
+        function updateSelectedTask(patch) {
+          const t = getTaskById(selectedTaskId);
+          if (!t) return;
+          Object.assign(t, patch);
+          if ('dueDate' in patch || 'reminderTime' in patch) {
+            t.reminderDismissedAt = null;
+          }
+          saveState();
+          renderAll();
+        }
+
+        document.getElementById('detail-title').addEventListener('change', (e) => {
+          const val = e.target.value.trim();
+          if (val) updateSelectedTask({ title: val });
+        });
+        document.getElementById('detail-notes').addEventListener('change', (e) => {
+          updateSelectedTask({ notes: e.target.value });
+        });
+        document.getElementById('detail-group').addEventListener('change', (e) => {
+          updateSelectedTask({ groupId: e.target.value });
+        });
+        document.getElementById('detail-date').addEventListener('change', (e) => {
+          updateSelectedTask({ dueDate: e.target.value });
+        });
+        document.getElementById('detail-time').addEventListener('change', (e) => {
+          updateSelectedTask({ reminderTime: e.target.value });
+        });
+        document.getElementById('detail-priority').addEventListener('change', (e) => {
+          updateSelectedTask({ priority: e.target.value });
+        });
+        document.getElementById('detail-repeat').addEventListener('change', (e) => {
+          updateSelectedTask({ repeat: e.target.value });
+        });
+
+        // Subtasks
+        document.getElementById('add-subtask-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('new-subtask-input');
+          const text = input.value.trim();
+          const t = getTaskById(selectedTaskId);
+          if (!text || !t) return;
+          t.subtasks = t.subtasks || [];
+          t.subtasks.push({ id: uid('st'), text, done: false });
+          input.value = '';
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById('subtasks-list').addEventListener('click', (e) => {
+          const t = getTaskById(selectedTaskId);
+          if (!t) return;
+          const tog = e.target.closest('[data-toggle-subtask]');
+          if (tog) {
+            const st = t.subtasks.find(s => s.id === tog.dataset.toggleSubtask);
+            if (st) st.done = !st.done;
+            saveState();
+            renderAll();
+            return;
+          }
+          const del = e.target.closest('[data-delete-subtask]');
+          if (del) {
+            t.subtasks = t.subtasks.filter(s => s.id !== del.dataset.deleteSubtask);
+            saveState();
+            renderAll();
+          }
+        });
+
+        // Voice Notes
+        document.getElementById('record-voice-btn').addEventListener('click', startRecording);
+        document.getElementById('stop-voice-btn').addEventListener('click', stopRecording);
+
+        document.getElementById('upload-voice-input').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          const t = getTaskById(selectedTaskId);
+          if (!file || !t) return;
+          if (file.size > 4 * 1024 * 1024) {
+            showToast('Please choose an audio file under 4 MB.');
+            e.target.value = '';
+            return;
+          }
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            t.voiceNotes = t.voiceNotes || [];
+            t.voiceNotes.unshift({
+              id: uid('vn'),
+              label: file.name,
+              duration: '',
+              dataUrl: reader.result,
+              createdAt: new Date().toISOString()
+            });
+            saveState();
+            renderAll();
+            showToast('Audio note attached');
+          };
+          reader.readAsDataURL(file);
+          e.target.value = '';
+        });
+
+        document.getElementById('voice-notes-list').addEventListener('click', (e) => {
+          const del = e.target.closest('[data-delete-voice]');
+          const t = getTaskById(selectedTaskId);
+          if (del && t) {
+            t.voiceNotes = (t.voiceNotes || []).filter(v => v.id !== del.dataset.deleteVoice);
+            saveState();
+            renderAll();
+            showToast('Voice note removed');
+          }
+        });
+
+        // Comments
+        document.getElementById('add-comment-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('new-comment-input');
+          const text = input.value.trim();
+          const t = getTaskById(selectedTaskId);
+          if (!text || !t) return;
+          t.comments = t.comments || [];
+          t.comments.push({ id: uid('cm'), text, createdAt: new Date().toISOString() });
+          input.value = '';
+          saveState();
+          renderAll();
+        });
+
+        document.getElementById('new-comment-input').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            document.getElementById('add-comment-form').requestSubmit();
+          }
+        });
+
+        document.getElementById('comments-list').addEventListener('click', (e) => {
+          const del = e.target.closest('[data-delete-comment]');
+          const t = getTaskById(selectedTaskId);
+          if (del && t) {
+            t.comments = (t.comments || []).filter(c => c.id !== del.dataset.deleteComment);
+            saveState();
+            renderAll();
+          }
+        });
+
+        // Group Modal
+        document.getElementById('open-group-modal-btn').addEventListener('click', () => {
+          renderGroupColorPicker();
+          document.getElementById('group-name-input').value = '';
+          document.getElementById('group-modal').classList.remove('hidden');
+          document.getElementById('group-name-input').focus();
+        });
+
+        document.getElementById('group-color-picker').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-pick-color]');
+          if (btn) {
+            selectedGroupColor = btn.dataset.pickColor;
+            renderGroupColorPicker();
+          }
+        });
+
+        document.getElementById('group-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('group-name-input').value.trim();
+          if (!name) return;
+          const newGrp = { id: uid('grp'), name, color: selectedGroupColor };
+          state.groups.push(newGrp);
+          currentView = `group:${newGrp.id}`;
+          saveState();
+          document.getElementById('group-modal').classList.add('hidden');
+          renderAll();
+          showToast(`Group "${name}" created`);
+        });
+
+        // Reminders Modal
+        function openRemindersModal() {
+          renderRemindersModal();
+          document.getElementById('reminders-modal').classList.remove('hidden');
+        }
+        document.getElementById('open-reminders-btn').addEventListener('click', openRemindersModal);
+        document.getElementById('mobile-reminders-btn').addEventListener('click', openRemindersModal);
+
+        document.getElementById('enable-notif-btn').addEventListener('click', async () => {
+          try {
+            if (typeof Notification === 'undefined') {
+              showToast('Desktop notifications are not available in this browser.');
+              return;
+            }
+            const perm = await Notification.requestPermission();
+            renderRemindersModal();
+            if (perm === 'granted') showToast('Desktop notifications enabled!');
+          } catch (e) {
+            showToast('Notifications require opening this file directly in your browser.');
+          }
+        });
+
+        document.getElementById('reminders-modal-list').addEventListener('click', (e) => {
+          const row = e.target.closest('[data-jump-reminder]');
+          if (row) {
+            selectedTaskId = row.dataset.jumpReminder;
+            document.getElementById('reminders-modal').classList.add('hidden');
+            renderAll();
+            openDetailDrawer();
+          }
+        });
+
+        // Backup & Restore Modal
+        document.getElementById('open-backup-btn').addEventListener('click', () => {
+          document.getElementById('backup-modal').classList.remove('hidden');
+        });
+
+        document.getElementById('export-data-btn').addEventListener('click', () => {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `dayflow-backup-${toYMD(new Date())}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('Backup exported');
+        });
+
+        document.getElementById('import-data-input').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(reader.result);
+              if (parsed && Array.isArray(parsed.groups) && Array.isArray(parsed.tasks)) {
+                state = parsed;
+                selectedTaskId = state.tasks.length ? state.tasks[0].id : null;
+                saveState();
+                document.getElementById('backup-modal').classList.add('hidden');
+                renderAll();
+                showToast('Backup restored successfully');
+              } else {
+                showToast('Invalid backup file format');
+              }
+            } catch (err) {
+              showToast('Could not read JSON file');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        document.getElementById('clear-all-btn').addEventListener('click', () => {
+          document.getElementById('backup-modal').classList.add('hidden');
+          openConfirm('Clear All Activities?', 'This will remove all current activities while keeping your groups intact.', () => {
+            state.tasks = [];
+            selectedTaskId = null;
+            saveState();
+            renderAll();
+            showToast('All activities cleared');
+          });
+        });
+
+        // Close Modals
+        document.querySelectorAll('[data-close-modal]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById(btn.dataset.closeModal).classList.add('hidden');
+          });
+        });
+
+        // Confirm Modal Buttons
+        document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+          document.getElementById('confirm-modal').classList.add('hidden');
+          confirmCallback = null;
+        });
+        document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+          document.getElementById('confirm-modal').classList.add('hidden');
+          if (typeof confirmCallback === 'function') confirmCallback();
+          confirmCallback = null;
+        });
+      }
+
+      // Initialize App
+      bindEvents();
+      renderAll();
+      clearInterval(reminderIntervalId);
+      reminderIntervalId = setInterval(checkDueReminders, 15000);
+      setTimeout(checkDueReminders, 2000);
+    })();
+  </script>
+</body>
+</html>
