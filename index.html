@@ -1599,8 +1599,14 @@
                   </div>
                 </form>
               ` : hasTranscript ? `
-                <div class="bg-white rounded-lg border border-slate-200/80 px-2.5 py-2">
-                  <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Transcript (EN)</p>
+                <div class="bg-white rounded-lg border border-slate-200/80 px-2.5 py-2 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Transcript (EN)</p>
+                    <button type="button" data-transcript-to-todo="${escapeHtml(vn.id)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold transition-colors" title="Add transcribed text as a to-do item">
+                      <i data-lucide="list-plus" class="w-3 h-3"></i>
+                      <span>Add to To-Do</span>
+                    </button>
+                  </div>
                   <p class="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(vn.transcript)}</p>
                 </div>
               ` : isTranscribing ? `
@@ -2424,6 +2430,20 @@
         document.getElementById('voice-notes-list').addEventListener('click', (e) => {
           const t = getTaskById(selectedTaskId);
           if (!t) return;
+
+          const toTodoBtn = e.target.closest('[data-transcript-to-todo]');
+          if (toTodoBtn) {
+            const vn = (t.voiceNotes || []).find(v => v.id === toTodoBtn.dataset.transcriptToTodo);
+            const text = (vn && vn.transcript ? vn.transcript : '').trim();
+            if (text) {
+              t.subtasks = t.subtasks || [];
+              t.subtasks.push({ id: uid('st'), text, done: false });
+              saveState();
+              renderAll();
+              showToast('Added to Activity To-Do List');
+            }
+            return;
+          }
 
           const aiBtn = e.target.closest('[data-ai-transcribe]');
           if (aiBtn) {
