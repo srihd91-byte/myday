@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DayFlow — Activity &amp; Calendar Manager</title>
+  <title>MyDay — Activity &amp; Calendar Manager</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script>
@@ -49,7 +49,7 @@
         <div class="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm">
           <i data-lucide="check-circle-2" class="w-4 h-4"></i>
         </div>
-        <span class="font-bold text-base tracking-tight text-slate-900">DayFlow</span>
+        <span class="font-bold text-base tracking-tight text-slate-900">MyDay</span>
       </div>
     </div>
     <div class="flex items-center gap-1.5">
@@ -79,7 +79,7 @@
             <i data-lucide="check-circle-2" class="w-5 h-5"></i>
           </div>
           <div>
-            <h1 class="font-bold text-base leading-tight tracking-tight text-slate-900">DayFlow</h1>
+            <h1 class="font-bold text-base leading-tight tracking-tight text-slate-900">MyDay</h1>
             <p class="text-[11px] text-slate-500 font-medium">Activities &amp; Calendar</p>
           </div>
         </div>
@@ -2051,7 +2051,7 @@
             playChime();
             try {
               if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                new Notification(`DayFlow Reminder: ${task.title}`, {
+                new Notification(`MyDay Reminder: ${task.title}`, {
                   body: `${getGroupById(task.groupId).name} · Due at ${formatTime12(task.reminderTime)}`
                 });
               }
@@ -2600,7 +2600,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `dayflow-backup-${toYMD(new Date())}.json`;
+          a.download = `myday-backup-${toYMD(new Date())}.json`;
           document.body.appendChild(a);
           a.click();
           a.remove();
