@@ -401,13 +401,18 @@
               </label>
             </div>
 
-            <div id="recording-status" class="hidden flex items-center justify-between px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-rose-500 recording-pulse"></span>
-                <span class="font-semibold">Recording...</span>
-                <span id="recording-timer" class="font-mono">00:00</span>
+            <div id="recording-status" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3 space-y-2 text-xs text-rose-700">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-rose-500 recording-pulse"></span>
+                  <span class="font-semibold">Recording &amp; Transcribing (EN)...</span>
+                  <span id="recording-timer" class="font-mono">00:00</span>
+                </div>
+                <button id="stop-voice-btn" type="button" class="px-2.5 py-1 rounded-md bg-rose-600 text-white font-semibold hover:bg-rose-700 shrink-0">Stop &amp; Save</button>
               </div>
-              <button id="stop-voice-btn" type="button" class="px-2.5 py-1 rounded-md bg-rose-600 text-white font-semibold hover:bg-rose-700">Stop &amp; Save</button>
+              <div id="live-transcript-box" class="bg-white/90 border border-rose-200/80 rounded-lg px-2.5 py-2 text-slate-700 text-xs leading-relaxed min-h-[38px]">
+                <span id="live-transcript-text" class="italic text-slate-400">Listening for English speech...</span>
+              </div>
             </div>
 
             <div id="voice-notice" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"></div>
@@ -603,6 +608,31 @@
           .replace(/'/g, '&#39;');
       }
 
+      function copyTextToClipboard(text) {
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('Transcript copied')).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          showToast('Transcript copied');
+        } catch (e) {
+          showToast('Could not copy text');
+        }
+      }
+
       function createDefaultState() {
         const now = new Date();
         const today = toYMD(now);
@@ -753,11 +783,15 @@
       let selectedGroupColor = GROUP_COLORS[3];
       let confirmCallback = null;
 
-      // Audio Recording State
+      // Audio Recording & Speech-to-Text State
       let mediaRecorder = null;
       let audioChunks = [];
       let recordingInterval = null;
       let recordingSeconds = 0;
+      let speechRecognition = null;
+      let finalTranscriptText = '';
+      let interimTranscriptText = '';
+      let editingVoiceId = null;
       let activeReminderAlerts = new Set();
       let reminderIntervalId = null;
 
@@ -876,7 +910,8 @@
             const inNotes = (t.notes || '').toLowerCase().includes(q);
             const inSub = (t.subtasks || []).some(s => s.text.toLowerCase().includes(q));
             const inCom = (t.comments || []).some(c => c.text.toLowerCase().includes(q));
-            if (!inTitle && !inNotes && !inSub && !inCom) return false;
+            const inVoice = (t.voiceNotes || []).some(v => (v.transcript || '').toLowerCase().includes(q));
+            if (!inTitle && !inNotes && !inSub && !inCom && !inVoice) return false;
           }
 
           return true;
@@ -1105,7 +1140,8 @@
             const inNotes = (t.notes || '').toLowerCase().includes(q);
             const inSub = (t.subtasks || []).some(s => s.text.toLowerCase().includes(q));
             const inCom = (t.comments || []).some(c => c.text.toLowerCase().includes(q));
-            if (!inTitle && !inNotes && !inSub && !inCom) return false;
+            const inVoice = (t.voiceNotes || []).some(v => (v.transcript || '').toLowerCase().includes(q));
+            if (!inTitle && !inNotes && !inSub && !inCom && !inVoice) return false;
           }
           return true;
         });
@@ -1520,20 +1556,53 @@
         const vNotes = task.voiceNotes || [];
         document.getElementById('voice-count-label').textContent = `${vNotes.length} ${vNotes.length === 1 ? 'note' : 'notes'}`;
         const voiceListEl = document.getElementById('voice-notes-list');
-        voiceListEl.innerHTML = vNotes.length ? vNotes.map(vn => `
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <p class="text-xs font-semibold text-slate-700 truncate">${escapeHtml(vn.label || 'Voice Note')}</p>
-                <p class="text-[10px] text-slate-400">${new Date(vn.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${vn.duration ? ` · ${escapeHtml(vn.duration)}` : ''}</p>
+        voiceListEl.innerHTML = vNotes.length ? vNotes.map(vn => {
+          const isEditing = editingVoiceId === vn.id;
+          const hasTranscript = Boolean((vn.transcript || '').trim());
+          return `
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-xs font-semibold text-slate-700 truncate">${escapeHtml(vn.label || 'Voice Note')}</p>
+                  <p class="text-[10px] text-slate-400">${new Date(vn.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${vn.duration ? ` · ${escapeHtml(vn.duration)}` : ''}</p>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${hasTranscript ? `
+                    <button type="button" data-copy-transcript="${escapeHtml(vn.id)}" class="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50" title="Copy transcript">
+                      <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    </button>
+                  ` : ''}
+                  <button type="button" data-edit-transcript="${escapeHtml(vn.id)}" class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70" title="${hasTranscript ? 'Edit transcript' : 'Add transcript'}">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button type="button" data-delete-voice="${escapeHtml(vn.id)}" class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Delete voice note">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
               </div>
-              <button type="button" data-delete-voice="${escapeHtml(vn.id)}" class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Delete voice note">
-                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-              </button>
+              <audio controls src="${vn.dataUrl}"></audio>
+              ${isEditing ? `
+                <form data-save-transcript-form="${escapeHtml(vn.id)}" class="space-y-1.5 pt-1">
+                  <textarea rows="3" class="w-full text-xs text-slate-700 bg-white border border-blue-300 rounded-lg px-2.5 py-2 outline-none resize-y" placeholder="Type or edit English transcript...">${escapeHtml(vn.transcript || '')}</textarea>
+                  <div class="flex justify-end gap-1.5">
+                    <button type="button" data-cancel-transcript class="px-2.5 py-1 rounded-md text-[11px] font-semibold text-slate-500 hover:bg-slate-200/70">Cancel</button>
+                    <button type="submit" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-600 hover:bg-blue-700 text-white">Save</button>
+                  </div>
+                </form>
+              ` : hasTranscript ? `
+                <div class="bg-white rounded-lg border border-slate-200/80 px-2.5 py-2">
+                  <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Transcript (EN)</p>
+                  <p class="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(vn.transcript)}</p>
+                </div>
+              ` : `
+                <div class="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
+                  <span class="italic">No transcript captured.</span>
+                  <button type="button" data-edit-transcript="${escapeHtml(vn.id)}" class="text-blue-600 hover:underline font-medium">Add text</button>
+                </div>
+              `}
             </div>
-            <audio controls src="${vn.dataUrl}"></audio>
-          </div>
-        `).join('') : `<p class="text-xs text-slate-400 italic">No voice notes attached.</p>`;
+          `;
+        }).join('') : `<p class="text-xs text-slate-400 italic">No voice notes attached.</p>`;
 
         // Comments
         const comments = task.comments || [];
@@ -1651,13 +1720,88 @@
         showToast('Activity deleted');
       }
 
-      // Voice Recording Logic
+      // Voice Recording & English Transcription Logic
+      function updateLiveTranscriptUI() {
+        const el = document.getElementById('live-transcript-text');
+        if (!el) return;
+        const combined = (finalTranscriptText + ' ' + interimTranscriptText).trim();
+        if (combined) {
+          el.textContent = combined;
+          el.classList.remove('italic', 'text-slate-400');
+          el.classList.add('text-slate-700');
+        } else {
+          el.textContent = 'Listening for English speech...';
+          el.classList.add('italic', 'text-slate-400');
+          el.classList.remove('text-slate-700');
+        }
+      }
+
+      function startSpeechRecognition() {
+        finalTranscriptText = '';
+        interimTranscriptText = '';
+        updateLiveTranscriptUI();
+
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          const el = document.getElementById('live-transcript-text');
+          if (el) el.textContent = 'Live transcription unavailable in this browser (audio will still save).';
+          return;
+        }
+
+        try {
+          speechRecognition = new SpeechRec();
+          speechRecognition.lang = 'en-US';
+          speechRecognition.continuous = true;
+          speechRecognition.interimResults = true;
+
+          speechRecognition.onresult = (event) => {
+            let interim = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const part = event.results[i][0].transcript;
+              if (event.results[i].isFinal) {
+                finalTranscriptText = (finalTranscriptText + ' ' + part).trim();
+              } else {
+                interim += part;
+              }
+            }
+            interimTranscriptText = interim.trim();
+            updateLiveTranscriptUI();
+          };
+
+          speechRecognition.onerror = () => {
+            // Keep audio recording running even if speech engine hiccups
+          };
+
+          speechRecognition.onend = () => {
+            // Auto-restart on mobile browsers that pause after silence while still recording
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+              try { speechRecognition.start(); } catch (e) {}
+            }
+          };
+
+          speechRecognition.start();
+        } catch (e) {
+          speechRecognition = null;
+        }
+      }
+
+      function stopSpeechRecognition() {
+        if (speechRecognition) {
+          const rec = speechRecognition;
+          speechRecognition = null;
+          try {
+            rec.onend = null;
+            rec.stop();
+          } catch (e) {}
+        }
+      }
+
       async function startRecording() {
         const noticeEl = document.getElementById('voice-notice');
         noticeEl.classList.add('hidden');
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-          noticeEl.textContent = 'Direct microphone recording is not supported in this browser view. You can use "Attach Audio" right now, or download and open this file directly in Chrome, Edge, or Safari to record.';
+          noticeEl.textContent = 'Direct microphone recording is not supported in this browser view. You can use "Attach Audio" right now, or open your hosted GitHub Pages link in Chrome, Edge, or Safari to record with live English transcription.';
           noticeEl.classList.remove('hidden');
           return;
         }
@@ -1673,6 +1817,7 @@
 
           mediaRecorder.onstop = () => {
             stream.getTracks().forEach(track => track.stop());
+            const capturedTranscript = (finalTranscriptText + ' ' + interimTranscriptText).trim();
             const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
             const reader = new FileReader();
             reader.onloadend = () => {
@@ -1686,17 +1831,19 @@
                   label: `Voice Note #${task.voiceNotes.length + 1}`,
                   duration: `${mins}:${secs}`,
                   dataUrl: reader.result,
+                  transcript: capturedTranscript,
                   createdAt: new Date().toISOString()
                 });
                 saveState();
                 renderAll();
-                showToast('Voice note saved');
+                showToast(capturedTranscript ? 'Voice note & transcript saved' : 'Voice note saved');
               }
             };
             reader.readAsDataURL(blob);
           };
 
           mediaRecorder.start();
+          startSpeechRecognition();
           recordingSeconds = 0;
           document.getElementById('recording-timer').textContent = '00:00';
           document.getElementById('recording-status').classList.remove('hidden');
@@ -1711,13 +1858,14 @@
             document.getElementById('recording-timer').textContent = `${mins}:${secs}`;
           }, 1000);
         } catch (err) {
-          noticeEl.textContent = 'Microphone access was blocked or unavailable in this preview. Use "Attach Audio" to add a recording, or open this HTML file directly in your browser to record with your mic.';
+          noticeEl.textContent = 'Microphone access was blocked or unavailable in this preview. Use "Attach Audio" to add a recording, or open your hosted GitHub Pages link in Chrome or Safari to record and transcribe.';
           noticeEl.classList.remove('hidden');
         }
       }
 
       function stopRecording() {
         clearInterval(recordingInterval);
+        stopSpeechRecognition();
         document.getElementById('recording-status').classList.add('hidden');
         document.getElementById('record-voice-btn').disabled = false;
         document.getElementById('record-voice-btn').classList.remove('opacity-50');
@@ -2168,6 +2316,7 @@
               label: file.name,
               duration: '',
               dataUrl: reader.result,
+              transcript: '',
               createdAt: new Date().toISOString()
             });
             saveState();
@@ -2179,13 +2328,53 @@
         });
 
         document.getElementById('voice-notes-list').addEventListener('click', (e) => {
-          const del = e.target.closest('[data-delete-voice]');
           const t = getTaskById(selectedTaskId);
-          if (del && t) {
+          if (!t) return;
+
+          const copyBtn = e.target.closest('[data-copy-transcript]');
+          if (copyBtn) {
+            const vn = (t.voiceNotes || []).find(v => v.id === copyBtn.dataset.copyTranscript);
+            if (vn && vn.transcript) copyTextToClipboard(vn.transcript);
+            return;
+          }
+
+          const editBtn = e.target.closest('[data-edit-transcript]');
+          if (editBtn) {
+            editingVoiceId = editBtn.dataset.editTranscript;
+            renderDetailPane();
+            if (window.lucide) lucide.createIcons();
+            return;
+          }
+
+          if (e.target.closest('[data-cancel-transcript]')) {
+            editingVoiceId = null;
+            renderDetailPane();
+            if (window.lucide) lucide.createIcons();
+            return;
+          }
+
+          const del = e.target.closest('[data-delete-voice]');
+          if (del) {
             t.voiceNotes = (t.voiceNotes || []).filter(v => v.id !== del.dataset.deleteVoice);
+            if (editingVoiceId === del.dataset.deleteVoice) editingVoiceId = null;
             saveState();
             renderAll();
             showToast('Voice note removed');
+          }
+        });
+
+        document.getElementById('voice-notes-list').addEventListener('submit', (e) => {
+          const form = e.target.closest('[data-save-transcript-form]');
+          const t = getTaskById(selectedTaskId);
+          if (!form || !t) return;
+          e.preventDefault();
+          const vn = (t.voiceNotes || []).find(v => v.id === form.dataset.saveTranscriptForm);
+          if (vn) {
+            vn.transcript = form.querySelector('textarea').value.trim();
+            editingVoiceId = null;
+            saveState();
+            renderAll();
+            showToast('Transcript updated');
           }
         });
 
