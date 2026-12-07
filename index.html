@@ -792,6 +792,9 @@
       let finalTranscriptText = '';
       let interimTranscriptText = '';
       let editingVoiceId = null;
+      let whisperPipelinePromise = null;
+      let transcribingVoiceIds = new Set();
+      let whisperStatusMessage = '';
       let activeReminderAlerts = new Set();
       let reminderIntervalId = null;
 
@@ -1558,6 +1561,7 @@
         const voiceListEl = document.getElementById('voice-notes-list');
         voiceListEl.innerHTML = vNotes.length ? vNotes.map(vn => {
           const isEditing = editingVoiceId === vn.id;
+          const isTranscribing = transcribingVoiceIds.has(vn.id);
           const hasTranscript = Boolean((vn.transcript || '').trim());
           return `
             <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
@@ -1570,6 +1574,11 @@
                   ${hasTranscript ? `
                     <button type="button" data-copy-transcript="${escapeHtml(vn.id)}" class="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50" title="Copy transcript">
                       <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    </button>
+                  ` : !isTranscribing ? `
+                    <button type="button" data-ai-transcribe="${escapeHtml(vn.id)}" class="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors" title="Transcribe English audio">
+                      <i data-lucide="sparkles" class="w-3 h-3"></i>
+                      <span>Transcribe</span>
                     </button>
                   ` : ''}
                   <button type="button" data-edit-transcript="${escapeHtml(vn.id)}" class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70" title="${hasTranscript ? 'Edit transcript' : 'Add transcript'}">
@@ -1594,10 +1603,18 @@
                   <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Transcript (EN)</p>
                   <p class="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(vn.transcript)}</p>
                 </div>
+              ` : isTranscribing ? `
+                <div class="flex items-center gap-2 text-[11px] text-blue-700 bg-blue-50 border border-blue-200/80 rounded-lg px-2.5 py-2">
+                  <span class="w-2 h-2 rounded-full bg-blue-600 animate-ping shrink-0"></span>
+                  <span class="font-medium">${escapeHtml(whisperStatusMessage || 'Transcribing English audio...')}</span>
+                </div>
               ` : `
                 <div class="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
-                  <span class="italic">No transcript captured.</span>
-                  <button type="button" data-edit-transcript="${escapeHtml(vn.id)}" class="text-blue-600 hover:underline font-medium">Add text</button>
+                  <span class="italic">No transcript yet.</span>
+                  <div class="flex items-center gap-2.5">
+                    <button type="button" data-ai-transcribe="${escapeHtml(vn.id)}" class="text-blue-600 hover:underline font-semibold">Auto-transcribe (EN)</button>
+                    <button type="button" data-edit-transcript="${escapeHtml(vn.id)}" class="text-slate-500 hover:underline font-medium">Type text</button>
+                  </div>
                 </div>
               `}
             </div>
@@ -1744,7 +1761,7 @@
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRec) {
           const el = document.getElementById('live-transcript-text');
-          if (el) el.textContent = 'Live transcription unavailable in this browser (audio will still save).';
+          if (el) el.textContent = 'Recording audio — English AI transcription will run automatically when you tap Stop & Save.';
           return;
         }
 
@@ -1825,9 +1842,10 @@
               if (task) {
                 const mins = String(Math.floor(recordingSeconds / 60)).padStart(2, '0');
                 const secs = String(recordingSeconds % 60).padStart(2, '0');
+                const newNoteId = uid('vn');
                 task.voiceNotes = task.voiceNotes || [];
                 task.voiceNotes.unshift({
-                  id: uid('vn'),
+                  id: newNoteId,
                   label: `Voice Note #${task.voiceNotes.length + 1}`,
                   duration: `${mins}:${secs}`,
                   dataUrl: reader.result,
@@ -1836,7 +1854,12 @@
                 });
                 saveState();
                 renderAll();
-                showToast(capturedTranscript ? 'Voice note & transcript saved' : 'Voice note saved');
+                if (capturedTranscript) {
+                  showToast('Voice note & transcript saved');
+                } else {
+                  showToast('Voice note saved — transcribing...');
+                  transcribeVoiceNoteWithAI(task.id, newNoteId);
+                }
               }
             };
             reader.readAsDataURL(blob);
@@ -1871,6 +1894,77 @@
         document.getElementById('record-voice-btn').classList.remove('opacity-50');
         if (mediaRecorder && mediaRecorder.state !== 'inactive') {
           mediaRecorder.stop();
+        }
+      }
+
+      async function decodeAudioTo16kMono(dataUrl) {
+        const resp = await fetch(dataUrl);
+        const arrayBuf = await resp.arrayBuffer();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const audioBuf = await ctx.decodeAudioData(arrayBuf);
+        const targetRate = 16000;
+        const length = Math.max(1, Math.ceil(audioBuf.duration * targetRate));
+        const offlineCtx = new OfflineAudioContext(1, length, targetRate);
+        const source = offlineCtx.createBufferSource();
+        source.buffer = audioBuf;
+        source.connect(offlineCtx.destination);
+        source.start(0);
+        const rendered = await offlineCtx.startRendering();
+        try { await ctx.close(); } catch (e) {}
+        return rendered.getChannelData(0);
+      }
+
+      async function getWhisperPipeline() {
+        if (!whisperPipelinePromise) {
+          whisperPipelinePromise = (async () => {
+            whisperStatusMessage = 'Loading English AI model (first time only)...';
+            renderDetailPane();
+            if (window.lucide) lucide.createIcons();
+            const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2');
+            return await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en', {
+              progress_callback: (info) => {
+                if (info && info.status === 'progress' && typeof info.progress === 'number') {
+                  whisperStatusMessage = `Downloading English AI model (${Math.round(info.progress)}%)...`;
+                  renderDetailPane();
+                }
+              }
+            });
+          })().catch((err) => {
+            whisperPipelinePromise = null;
+            throw err;
+          });
+        }
+        return whisperPipelinePromise;
+      }
+
+      async function transcribeVoiceNoteWithAI(taskId, voiceId) {
+        const task = getTaskById(taskId);
+        if (!task) return;
+        const vn = (task.voiceNotes || []).find(v => v.id === voiceId);
+        if (!vn || transcribingVoiceIds.has(voiceId)) return;
+
+        transcribingVoiceIds.add(voiceId);
+        whisperStatusMessage = 'Preparing English transcription...';
+        renderDetailPane();
+        if (window.lucide) lucide.createIcons();
+
+        try {
+          const transcriber = await getWhisperPipeline();
+          whisperStatusMessage = 'Transcribing English audio...';
+          renderDetailPane();
+          const audioData = await decodeAudioTo16kMono(vn.dataUrl);
+          const output = await transcriber(audioData);
+          const text = (output && output.text ? output.text : '').trim();
+          vn.transcript = text;
+          saveState();
+          showToast(text ? 'English transcript ready' : 'No speech detected in audio');
+        } catch (err) {
+          showToast('Auto-transcription failed — tap Type text to add manually.');
+        } finally {
+          transcribingVoiceIds.delete(voiceId);
+          whisperStatusMessage = '';
+          renderAll();
         }
       }
 
@@ -2330,6 +2424,12 @@
         document.getElementById('voice-notes-list').addEventListener('click', (e) => {
           const t = getTaskById(selectedTaskId);
           if (!t) return;
+
+          const aiBtn = e.target.closest('[data-ai-transcribe]');
+          if (aiBtn) {
+            transcribeVoiceNoteWithAI(t.id, aiBtn.dataset.aiTranscribe);
+            return;
+          }
 
           const copyBtn = e.target.closest('[data-copy-transcript]');
           if (copyBtn) {
