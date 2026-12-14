@@ -206,6 +206,12 @@
             <option value="medium">Medium</option>
             <option value="low">Low</option>
           </select>
+
+          <!-- Share Current List -->
+          <button id="header-share-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 transition-colors shrink-0" title="Share this list">
+            <i data-lucide="share-2" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+            <span class="hidden sm:inline">Share</span>
+          </button>
         </div>
       </div>
 
@@ -311,6 +317,9 @@
             <select id="detail-group" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 outline-none cursor-pointer"></select>
           </div>
           <div class="flex items-center gap-1">
+            <button id="detail-share-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Share activity &amp; to-do list">
+              <i data-lucide="share-2" class="w-4 h-4"></i>
+            </button>
             <button id="detail-delete-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Delete activity">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
             </button>
@@ -563,6 +572,36 @@
     </div>
   </div>
 
+  <!-- MODAL: Share List -->
+  <div id="share-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="share-2" class="w-4 h-4 text-blue-600"></i>
+          <h3 id="share-modal-title" class="font-bold text-slate-900 text-base">Share List</h3>
+        </div>
+        <button type="button" data-close-modal="share-modal" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-3">
+        <textarea id="share-preview-text" rows="8" class="w-full text-xs sm:text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:border-blue-400 resize-y font-sans leading-relaxed"></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex items-center gap-2">
+            <a id="share-whatsapp-link" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition-colors">
+              <span>WhatsApp</span>
+            </a>
+            <a id="share-email-link" href="#" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
+              <span>Email</span>
+            </a>
+          </div>
+          <button id="share-copy-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>Copy List</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: Confirm Delete -->
   <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]">
     <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xs p-5 space-y-4">
@@ -662,7 +701,7 @@
         }
       }
 
-      function fallbackCopy(text) {
+      function fallbackCopy(text, label) {
         try {
           const ta = document.createElement('textarea');
           ta.value = text;
@@ -672,10 +711,107 @@
           ta.select();
           document.execCommand('copy');
           ta.remove();
-          showToast('Transcript copied');
+          showToast(label || 'Copied to clipboard');
         } catch (e) {
           showToast('Could not copy text');
         }
+      }
+
+      function formatTaskLine(t) {
+        const mark = t.completed ? '☑' : '○';
+        const meta = [];
+        if (t.dueDate) meta.push(formatDisplayDate(t.dueDate) + (t.reminderTime ? ' · ' + formatTime12(t.reminderTime) : ''));
+        let line = `${mark} ${t.title}${meta.length ? ` (${meta.join(', ')})` : ''}`;
+        if (t.subtasks && t.subtasks.length) {
+          t.subtasks.forEach(st => {
+            line += `\n   ${st.done ? '☑' : '☐'} ${st.text}`;
+          });
+        }
+        return line;
+      }
+
+      function buildGroupShareText(groupId) {
+        const g = getGroupById(groupId);
+        const tasks = state.tasks
+          .filter(t => t.groupId === g.id && !t.completed)
+          .sort((a, b) => (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31'));
+        const header = `MyDay — ${g.name} (${tasks.length} open)`;
+        if (!tasks.length) return `${header}\n\nNo open activities.`;
+        return `${header}\n\n${tasks.map(formatTaskLine).join('\n')}`;
+      }
+
+      function buildCurrentViewShareText() {
+        if (currentView === 'dashboard') {
+          const active = state.tasks.filter(t => !t.completed);
+          if (!active.length) return 'MyDay — Dashboard\n\nNo open activities.';
+          const sections = state.groups.map(g => {
+            const list = active.filter(t => t.groupId === g.id);
+            if (!list.length) return '';
+            return `[${g.name}]\n${list.map(formatTaskLine).join('\n')}`;
+          }).filter(Boolean);
+          return `MyDay — Open Activities (${active.length})\n\n${sections.join('\n\n')}`;
+        }
+        if (currentView.startsWith('group:')) {
+          return buildGroupShareText(currentView.slice(6));
+        }
+        if (currentView === 'calendar') {
+          const ymd = toYMD(calendarCursor);
+          const dayTasks = state.tasks.filter(t => t.dueDate === ymd);
+          const header = `MyDay — ${formatDisplayDate(ymd)}`;
+          return dayTasks.length ? `${header}\n\n${dayTasks.map(formatTaskLine).join('\n')}` : `${header}\n\nNo activities scheduled.`;
+        }
+        const list = getFilteredTasks();
+        const title = document.getElementById('view-title').textContent || 'Activities';
+        return list.length ? `MyDay — ${title} (${list.length})\n\n${list.map(formatTaskLine).join('\n')}` : `MyDay — ${title}\n\nNo activities.`;
+      }
+
+      function buildSingleTaskShareText(task) {
+        if (!task) return '';
+        const g = getGroupById(task.groupId);
+        const lines = [`MyDay — ${task.title} [${g.name}]`];
+        if (task.dueDate) {
+          lines.push(`Due: ${formatDisplayDate(task.dueDate)}${task.reminderTime ? ' at ' + formatTime12(task.reminderTime) : ''}`);
+        }
+        if (task.notes && task.notes.trim()) {
+          lines.push(`Notes: ${task.notes.trim()}`);
+        }
+        if (task.subtasks && task.subtasks.length) {
+          lines.push('', 'To-Do List:');
+          task.subtasks.forEach(st => lines.push(`${st.done ? '☑' : '☐'} ${st.text}`));
+        }
+        const transcripts = (task.voiceNotes || []).map(v => v.transcript).filter(Boolean);
+        if (transcripts.length) {
+          lines.push('', 'Voice Notes:');
+          transcripts.forEach(tr => lines.push(`- ${tr}`));
+        }
+        if (task.comments && task.comments.length) {
+          lines.push('', 'Comments:');
+          task.comments.forEach(c => lines.push(`- ${c.text}`));
+        }
+        return lines.join('\n');
+      }
+
+      function openShareFallbackModal(title, text) {
+        document.getElementById('share-modal-title').textContent = title || 'Share List';
+        const ta = document.getElementById('share-preview-text');
+        ta.value = text;
+        const encoded = encodeURIComponent(text);
+        document.getElementById('share-whatsapp-link').href = `https://wa.me/?text=${encoded}`;
+        document.getElementById('share-email-link').href = `mailto:?subject=${encodeURIComponent(title || 'MyDay List')}&body=${encoded}`;
+        document.getElementById('share-modal').classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      async function shareContent(title, text) {
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: title || 'MyDay List', text });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        openShareFallbackModal(title, text);
       }
 
       function createDefaultState() {
@@ -1328,7 +1464,12 @@
                     <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${escapeHtml(activeMobGrp.color)}"></span>
                     <h3 class="font-bold text-sm text-slate-900 truncate">${escapeHtml(activeMobGrp.name)}</h3>
                   </button>
-                  <span class="text-xs font-semibold text-slate-500">${activeMobTasks.length} open</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-xs font-semibold text-slate-500">${activeMobTasks.length} open</span>
+                    <button type="button" data-share-group="${escapeHtml(activeMobGrp.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Share ${escapeHtml(activeMobGrp.name)} list" aria-label="Share ${escapeHtml(activeMobGrp.name)} list">
+                      <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
                 </div>
                 <div class="p-3 space-y-2">
                   ${buildTaskRowsHtml(activeMobTasks)}
@@ -1356,9 +1497,14 @@
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${escapeHtml(g.color)}"></span>
                   <h3 class="font-bold text-sm text-slate-900 truncate">${escapeHtml(g.name)}</h3>
                 </button>
-                <span class="text-xs font-bold px-2 py-0.5 rounded-full shrink-0" style="background-color: ${escapeHtml(g.color)}18; color: ${escapeHtml(g.color)}">
-                  ${groupTasks.length} open
-                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-xs font-bold px-2 py-0.5 rounded-full" style="background-color: ${escapeHtml(g.color)}18; color: ${escapeHtml(g.color)}">
+                    ${groupTasks.length} open
+                  </span>
+                  <button type="button" data-share-group="${escapeHtml(g.id)}" class="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Share ${escapeHtml(g.name)} list" aria-label="Share ${escapeHtml(g.name)} list">
+                    <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
               </div>
               <div class="p-3 space-y-2 flex-1 max-h-[280px] overflow-y-auto custom-scroll">
                 ${buildTaskRowsHtml(groupTasks)}
@@ -2590,6 +2736,14 @@
         document.getElementById('tasks-scroll-area').addEventListener('click', handleTaskAreaClick);
         document.getElementById('calendar-body').addEventListener('click', handleTaskAreaClick);
         document.getElementById('dashboard-body').addEventListener('click', (e) => {
+          const shareGrpBtn = e.target.closest('[data-share-group]');
+          if (shareGrpBtn) {
+            e.stopPropagation();
+            const gid = shareGrpBtn.dataset.shareGroup;
+            const g = getGroupById(gid);
+            shareContent(`MyDay — ${g.name}`, buildGroupShareText(gid));
+            return;
+          }
           const mobGrpBtn = e.target.closest('[data-dash-select-mobile-group]');
           if (mobGrpBtn) {
             dashboardMobileGroupId = mobGrpBtn.dataset.dashSelectMobileGroup;
@@ -2674,6 +2828,26 @@
         // Detail Pane Controls
         document.getElementById('detail-complete-btn').addEventListener('click', () => {
           if (selectedTaskId) toggleTaskComplete(selectedTaskId);
+        });
+
+        document.getElementById('header-share-btn').addEventListener('click', () => {
+          const title = `MyDay — ${document.getElementById('view-title').textContent || 'List'}`;
+          shareContent(title, buildCurrentViewShareText());
+        });
+
+        document.getElementById('detail-share-btn').addEventListener('click', () => {
+          const t = getTaskById(selectedTaskId);
+          if (!t) return;
+          shareContent(`MyDay — ${t.title}`, buildSingleTaskShareText(t));
+        });
+
+        document.getElementById('share-copy-btn').addEventListener('click', () => {
+          const text = document.getElementById('share-preview-text').value;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(() => showToast('List copied to clipboard')).catch(() => fallbackCopy(text, 'List copied to clipboard'));
+          } else {
+            fallbackCopy(text, 'List copied to clipboard');
+          }
         });
 
         document.getElementById('detail-delete-btn').addEventListener('click', () => {
