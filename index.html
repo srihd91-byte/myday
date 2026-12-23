@@ -974,6 +974,7 @@
       let finalTranscriptText = '';
       let interimTranscriptText = '';
       let editingVoiceId = null;
+      let editingSubtaskId = null;
       let whisperPipelinePromise = null;
       let transcribingVoiceIds = new Set();
       let whisperStatusMessage = '';
@@ -1828,17 +1829,36 @@
         document.getElementById('subtask-progress-bar').style.width = `${pct}%`;
 
         const subListEl = document.getElementById('subtasks-list');
-        subListEl.innerHTML = subtasks.length ? subtasks.map(s => `
-          <div class="group flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-slate-50 hover:bg-slate-100/80 border border-slate-200/60 transition-colors">
-            <button type="button" data-toggle-subtask="${escapeHtml(s.id)}" class="w-4 h-4 rounded border flex items-center justify-center shrink-0 ${s.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-300'}">
-              ${s.done ? '<i data-lucide="check" class="w-3 h-3 stroke-[3]"></i>' : ''}
-            </button>
-            <span class="flex-1 text-sm ${s.done ? 'line-through text-slate-400' : 'text-slate-700'}">${escapeHtml(s.text)}</span>
-            <button type="button" data-delete-subtask="${escapeHtml(s.id)}" class="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-slate-400 hover:text-rose-600 transition-opacity" title="Remove step">
-              <i data-lucide="x" class="w-3.5 h-3.5"></i>
-            </button>
-          </div>
-        `).join('') : `<p class="text-xs text-slate-400 italic">No checklist steps yet.</p>`;
+        subListEl.innerHTML = subtasks.length ? subtasks.map(s => {
+          const isEditing = editingSubtaskId === s.id;
+          if (isEditing) {
+            return `
+              <form data-save-subtask-form="${escapeHtml(s.id)}" class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-white border border-blue-400 shadow-xs">
+                <input type="text" data-edit-subtask-input value="${escapeHtml(s.text)}" class="flex-1 min-w-0 text-sm text-slate-800 bg-transparent outline-none px-1 py-0.5" autocomplete="off" />
+                <button type="submit" class="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shrink-0 transition-colors">Save</button>
+                <button type="button" data-cancel-subtask class="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 shrink-0" title="Cancel">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </form>
+            `;
+          }
+          return `
+            <div class="group flex items-center gap-2 px-2.5 py-2 rounded-lg bg-slate-50 hover:bg-slate-100/80 border border-slate-200/60 transition-colors">
+              <button type="button" data-toggle-subtask="${escapeHtml(s.id)}" class="w-4 h-4 rounded border flex items-center justify-center shrink-0 ${s.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-300'}" aria-label="Toggle step">
+                ${s.done ? '<i data-lucide="check" class="w-3 h-3 stroke-[3]"></i>' : ''}
+              </button>
+              <span data-edit-subtask="${escapeHtml(s.id)}" class="flex-1 min-w-0 text-sm cursor-text break-words ${s.done ? 'line-through text-slate-400' : 'text-slate-700'}" title="Tap to edit">${escapeHtml(s.text)}</span>
+              <div class="flex items-center gap-0.5 shrink-0 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                <button type="button" data-edit-subtask="${escapeHtml(s.id)}" class="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50" title="Edit step" aria-label="Edit step">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+                <button type="button" data-delete-subtask="${escapeHtml(s.id)}" class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Remove step" aria-label="Remove step">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('') : `<p class="text-xs text-slate-400 italic">No checklist steps yet.</p>`;
 
         // Voice Notes
         const vNotes = task.voiceNotes || [];
@@ -2727,6 +2747,10 @@
           }
           const card = e.target.closest('[data-task-card]');
           if (card) {
+            if (selectedTaskId !== card.dataset.taskCard) {
+              editingSubtaskId = null;
+              editingVoiceId = null;
+            }
             selectedTaskId = card.dataset.taskCard;
             renderAll();
             openDetailDrawer();
@@ -2917,11 +2941,59 @@
             renderAll();
             return;
           }
+          const editTrigger = e.target.closest('[data-edit-subtask]');
+          if (editTrigger) {
+            editingSubtaskId = editTrigger.dataset.editSubtask;
+            renderDetailPane();
+            if (window.lucide) lucide.createIcons();
+            const inp = document.querySelector('#subtasks-list [data-edit-subtask-input]');
+            if (inp) {
+              inp.focus();
+              inp.setSelectionRange(inp.value.length, inp.value.length);
+            }
+            return;
+          }
+          if (e.target.closest('[data-cancel-subtask]')) {
+            editingSubtaskId = null;
+            renderDetailPane();
+            if (window.lucide) lucide.createIcons();
+            return;
+          }
           const del = e.target.closest('[data-delete-subtask]');
           if (del) {
-            t.subtasks = t.subtasks.filter(s => s.id !== del.dataset.deleteSubtask);
+            const delId = del.dataset.deleteSubtask;
+            t.subtasks = t.subtasks.filter(s => s.id !== delId);
+            if (editingSubtaskId === delId) editingSubtaskId = null;
             saveState();
             renderAll();
+          }
+        });
+
+        document.getElementById('subtasks-list').addEventListener('submit', (e) => {
+          const form = e.target.closest('[data-save-subtask-form]');
+          const t = getTaskById(selectedTaskId);
+          if (!form || !t) return;
+          e.preventDefault();
+          const st = (t.subtasks || []).find(s => s.id === form.dataset.saveSubtaskForm);
+          const newText = form.querySelector('[data-edit-subtask-input]').value.trim();
+          if (st && newText) {
+            st.text = newText;
+            editingSubtaskId = null;
+            saveState();
+            renderAll();
+            showToast('To-do item updated');
+          } else {
+            editingSubtaskId = null;
+            renderDetailPane();
+            if (window.lucide) lucide.createIcons();
+          }
+        });
+
+        document.getElementById('subtasks-list').addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && editingSubtaskId) {
+            editingSubtaskId = null;
+            renderDetailPane();
+            if (window.lucide) lucide.createIcons();
           }
         });
 
